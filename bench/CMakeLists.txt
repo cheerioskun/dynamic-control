@@ -24,26 +24,38 @@ FetchContent_Declare(googlebenchmark
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(googlebenchmark)
 
-# Only targets.cc goes through the pass plugin. Harness, runtime, and
-# benchmark library share the same fixed host compiler and build settings.
-set(target_object "${CMAKE_CURRENT_BINARY_DIR}/targets.o")
-set(target_flags -std=c++17 -O2 -fno-exceptions -fno-lto "-fpass-plugin=${DC_PLUGIN}")
+# Compile plain_target.cc without the plugin and targets.cc with the plugin
+# using the same Clang compiler and flags for an apples-to-apples baseline.
+set(common_target_flags -std=c++17 -O2 -fno-exceptions -fno-lto)
 if(DC_LTO)
-  list(REMOVE_ITEM target_flags -fno-lto)
-  list(APPEND target_flags -flto=full)
+  list(REMOVE_ITEM common_target_flags -fno-lto)
+  list(APPEND common_target_flags -flto=full)
 endif()
 if(APPLE)
   execute_process(COMMAND xcrun --show-sdk-path OUTPUT_VARIABLE dc_sdk
                   OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
-  list(APPEND target_flags -isysroot "${dc_sdk}")
+  list(APPEND common_target_flags -isysroot "${dc_sdk}")
 endif()
+
+set(plain_object "${CMAKE_CURRENT_BINARY_DIR}/plain_target.o")
+add_custom_command(OUTPUT "${plain_object}"
+  COMMAND "${DC_CLANG}" ${common_target_flags}
+          -c "${CMAKE_CURRENT_SOURCE_DIR}/plain_target.cc" -o "${plain_object}"
+  DEPENDS plain_target.cc "${DC_CLANG}"
+  VERBATIM)
+
+set(target_object "${CMAKE_CURRENT_BINARY_DIR}/targets.o")
 add_custom_command(OUTPUT "${target_object}"
-  COMMAND "${DC_CLANG}" ${target_flags} -c "${CMAKE_CURRENT_SOURCE_DIR}/targets.cc"
-          -o "${target_object}"
+  COMMAND "${CMAKE_COMMAND}" -E env DC_MIN_INSTS=1
+          "${DC_CLANG}" ${common_target_flags}
+          "-fpass-plugin=${DC_PLUGIN}"
+          -c "${CMAKE_CURRENT_SOURCE_DIR}/targets.cc" -o "${target_object}"
   DEPENDS targets.cc "${DC_CLANG}" "${DC_PLUGIN}"
   VERBATIM)
-set_source_files_properties("${target_object}" PROPERTIES GENERATED TRUE EXTERNAL_OBJECT TRUE)
-add_executable(dc_bench bench.cc empty_hooks.cc "${target_object}")
+
+set_source_files_properties("${plain_object}" "${target_object}"
+  PROPERTIES GENERATED TRUE EXTERNAL_OBJECT TRUE)
+add_executable(dc_bench bench.cc empty_hooks.cc "${plain_object}" "${target_object}")
 set_target_properties(dc_bench PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
   INTERPROCEDURAL_OPTIMIZATION FALSE)

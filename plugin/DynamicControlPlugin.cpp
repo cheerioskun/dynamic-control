@@ -1,12 +1,11 @@
 //===- DynamicControlPlugin.cpp - Out-of-tree LLVM pass plugin ------------===//
 //
-// Atomic function-entry dispatch and toggleable permit guards as a standalone
-// LLVM New Pass Manager plugin (-fpass-plugin=...).
+// Atomic function-entry dispatch and per-function toggleable guards as a
+// standalone LLVM New Pass Manager plugin (-fpass-plugin=...).
 //
 //===----------------------------------------------------------------------===//
 
 #include "llvm/ADT/SetVector.h"
-#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instructions.h"
@@ -18,12 +17,28 @@
 #else
 #include "llvm/Passes/PassPlugin.h"
 #endif
+#include "llvm/Support/CommandLine.h"
 #include "llvm/Transforms/Utils/Cloning.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
+
+#include <cstdlib>
 
 using namespace llvm;
 
 namespace {
+
+static cl::opt<unsigned> DcMinInsts(
+    "dc-min-insts", cl::init(10),
+    cl::desc("Minimum IR instruction count for dynamic-control preparation")
+  );
+
+unsigned getMinInsts() {
+  if (DcMinInsts.getNumOccurrences() > 0)
+    return DcMinInsts;
+  if (const char *env = std::getenv("DC_MIN_INSTS"))
+    return static_cast<unsigned>(std::strtoul(env, nullptr, 10));
+  return DcMinInsts;
+}
 
 // Keep parameter/return contracts, but do not copy pure/nosync/willreturn/etc.
 // The dispatcher reads a mutable slot; the guard calls arbitrary runtime code.
@@ -47,9 +62,12 @@ void emitReturn(IRBuilder<> &B, CallInst *Call) {
 }
 
 Constant *prepareFunction(Function &F, Constant *Descriptor, StructType *Record,
-                          FunctionCallee Acquire, FunctionCallee Release) {
+                          FunctionCallee Enter, FunctionCallee Exit) {
   Module &M = *F.getParent();
   LLVMContext &C = M.getContext();
+  Type *Ptr = PointerType::getUnqual(C);
+  auto Align = M.getDataLayout().getPointerABIAlignment(0);
+
   ValueToValueMapTy Map;
   // Recursive references must continue to call the original dispatcher.
   Map[&F] = &F;
@@ -65,6 +83,7 @@ Constant *prepareFunction(Function &F, Constant *Descriptor, StructType *Record,
 #endif
   Body->removeFnAttr(Attribute::AlwaysInline);
   Body->addFnAttr(Attribute::NoInline);
+  Body->addFnAttr("dc.prepared");
 
   auto Linkage = F.getLinkage();
   AttributeList WrapperAttrs = wrapperAttributes(F);
@@ -85,26 +104,36 @@ Constant *prepareFunction(Function &F, Constant *Descriptor, StructType *Record,
                                      F.getName() + ".dc_guard", M);
   Guard->setCallingConv(F.getCallingConv());
   Guard->setAttributes(WrapperAttrs);
-  auto *Slot = new GlobalVariable(M, Body->getType(), false,
-                                  GlobalValue::InternalLinkage, Body,
-                                  F.getName() + ".dc_target");
-  Slot->setAlignment(M.getDataLayout().getPointerABIAlignment(0));
+  Guard->addFnAttr("dc.prepared");
 
+  auto *TargetSlot = new GlobalVariable(M, Body->getType(), false,
+                                        GlobalValue::InternalLinkage, Body,
+                                        F.getName() + ".dc_target");
+  TargetSlot->setAlignment(Align);
+
+  auto *HooksSlot = new GlobalVariable(
+      M, Ptr, false, GlobalValue::InternalLinkage,
+      ConstantPointerNull::get(cast<PointerType>(Ptr)),
+      F.getName() + ".dc_hooks");
+  HooksSlot->setAlignment(Align);
+
+  // Guard: snapshot hooks once on entry, run body, pass same snapshot to exit.
   IRBuilder<> B(BasicBlock::Create(C, "entry", Guard));
-  B.CreateCall(Acquire, {Descriptor});
+  auto *Hooks = B.CreateCall(Enter, {Descriptor}, "hooks");
   SmallVector<Value *> Args;
   for (Argument &A : Guard->args())
     Args.push_back(&A);
   auto *BodyCall = B.CreateCall(Body, Args);
   BodyCall->setCallingConv(Body->getCallingConv());
   BodyCall->setAttributes(Body->getAttributes());
-  B.CreateCall(Release, {Descriptor});
+  B.CreateCall(Exit, {Hooks});
   emitReturn(B, BodyCall);
 
+  // Dispatcher: atomic acquire-load target slot and musttail-call destination.
   B.SetInsertPoint(BasicBlock::Create(C, "entry", &F));
-  auto *Destination = B.CreateLoad(Body->getType(), Slot, "destination");
+  auto *Destination = B.CreateLoad(Body->getType(), TargetSlot, "destination");
   Destination->setAtomic(AtomicOrdering::Acquire);
-  Destination->setAlignment(Slot->getAlign().value());
+  Destination->setAlignment(TargetSlot->getAlign().value());
   Args.clear();
   for (Argument &A : F.args())
     Args.push_back(&A);
@@ -115,7 +144,8 @@ Constant *prepareFunction(Function &F, Constant *Descriptor, StructType *Record,
   emitReturn(B, Dispatch);
 
   Constant *Name = B.CreateGlobalString(F.getName(), "__dc_name");
-  return ConstantStruct::get(Record, {Name, Body, Guard, Slot});
+  return ConstantStruct::get(Record,
+                             {Name, &F, Body, Guard, TargetSlot, HooksSlot});
 }
 
 class DynamicControlPass : public PassInfoMixin<DynamicControlPass> {
@@ -123,44 +153,37 @@ public:
   static bool isRequired() { return true; }
 
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &) {
-    auto *Annotations = M.getNamedGlobal("llvm.global.annotations");
-    if (!Annotations || !Annotations->hasInitializer())
-      return PreservedAnalyses::all();
-    auto *Array = dyn_cast<ConstantArray>(Annotations->getInitializer());
-    if (!Array)
+    if (M.getDataLayout().getPointerSizeInBits(0) != 64)
       return PreservedAnalyses::all();
 
+    const unsigned MinInsts = getMinInsts();
     SetVector<Function *> Selected;
-    for (const Use &U : Array->operands()) {
-      auto *Annotation = dyn_cast<ConstantStruct>(U.get());
-      StringRef Text;
-      if (!Annotation || Annotation->getNumOperands() < 2 ||
-          !getConstantStringInfo(Annotation->getOperand(1), Text) || Text != "dc")
+    for (Function &F : M) {
+      if (F.isDeclarationForLinker() || F.isIntrinsic() || F.isVarArg() ||
+          !F.doesNotThrow() || F.hasFnAttribute("dc.prepared"))
         continue;
-      auto *F =
-          dyn_cast<Function>(Annotation->getOperand(0)->stripPointerCasts());
-      if (F && !F->isDeclarationForLinker() && !F->isVarArg() &&
-          F->doesNotThrow() && !F->hasFnAttribute("dc.prepared"))
-        Selected.insert(F);
+      if (F.getInstructionCount() < MinInsts)
+        continue;
+      Selected.insert(&F);
     }
     if (Selected.empty())
-      return PreservedAnalyses::all();
-    if (M.getDataLayout().getPointerSizeInBits(0) != 64)
       return PreservedAnalyses::all();
 
     LLVMContext &C = M.getContext();
     Type *Ptr = PointerType::getUnqual(C);
     Type *Size = M.getDataLayout().getIntPtrType(C);
-    auto *Record = StructType::get(C, {Ptr, Ptr, Ptr, Ptr});
+    // runtime/dynamic_control.h: {name, entry, body, guard, target, hooks}.
+    auto *Record = StructType::get(C, {Ptr, Ptr, Ptr, Ptr, Ptr, Ptr});
     auto *TableTy = ArrayType::get(Record, Selected.size());
     auto *Table = new GlobalVariable(M, TableTy, true,
                                      GlobalValue::InternalLinkage,
                                      PoisonValue::get(TableTy), "__dc_functions");
-    auto *HookTy = FunctionType::get(Type::getVoidTy(C), {Ptr}, false);
-    FunctionCallee Acquire = M.getOrInsertFunction("dc_acquire", HookTy);
-    FunctionCallee Release = M.getOrInsertFunction("dc_release", HookTy);
-    for (FunctionCallee Hook : {Acquire, Release})
-      if (auto *F = dyn_cast<Function>(Hook.getCallee()))
+    auto *EnterTy = FunctionType::get(Ptr, {Ptr}, false);
+    auto *VoidPtrTy = FunctionType::get(Type::getVoidTy(C), {Ptr}, false);
+    FunctionCallee Enter = M.getOrInsertFunction("__dc_enter", EnterTy);
+    FunctionCallee Exit = M.getOrInsertFunction("__dc_exit", VoidPtrTy);
+    for (FunctionCallee Helper : {Enter, Exit})
+      if (auto *F = dyn_cast<Function>(Helper.getCallee()))
         F->addFnAttr(Attribute::NoUnwind);
 
     SmallVector<Constant *> Records;
@@ -169,7 +192,7 @@ public:
                            ConstantInt::get(Size, Records.size())};
       Constant *Descriptor =
           ConstantExpr::getInBoundsGetElementPtr(TableTy, Table, Index);
-      Records.push_back(prepareFunction(*F, Descriptor, Record, Acquire, Release));
+      Records.push_back(prepareFunction(*F, Descriptor, Record, Enter, Exit));
       F->addFnAttr("dc.prepared");
     }
     Table->setInitializer(ConstantArray::get(TableTy, Records));
@@ -182,10 +205,11 @@ public:
             ModuleTy, {Table, ConstantInt::get(Size, Records.size()),
                        ConstantPointerNull::get(cast<PointerType>(Ptr))}),
         "__dc_module");
-    auto Register = M.getOrInsertFunction("__dc_register_module", HookTy);
+    auto Register = M.getOrInsertFunction("__dc_register_module", VoidPtrTy);
     auto *Init = Function::Create(FunctionType::get(Type::getVoidTy(C), false),
                                   GlobalValue::InternalLinkage, "__dc_init", M);
     Init->addFnAttr(Attribute::NoUnwind);
+    Init->addFnAttr("dc.prepared");
     IRBuilder<> B(BasicBlock::Create(C, "entry", Init));
     B.CreateCall(Register, {Node});
     B.CreateRetVoid();
@@ -197,12 +221,13 @@ public:
 } // namespace
 
 extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
-  return {LLVM_PLUGIN_API_VERSION, "DynamicControl", "0.1",
+  return {LLVM_PLUGIN_API_VERSION, "DynamicControl", "0.2",
           [](PassBuilder &PB) {
             PB.registerPipelineParsingCallback(
                 [](StringRef Name, ModulePassManager &MPM,
                    ArrayRef<PassBuilder::PipelineElement>) {
-                  if (Name == "dynamic-control") {
+                  if (Name == "dynamic-control" ||
+                      Name == "dynamic-control-plugin") {
                     MPM.addPass(DynamicControlPass());
                     return true;
                   }

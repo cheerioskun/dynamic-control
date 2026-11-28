@@ -1,8 +1,8 @@
 #ifndef DYNAMIC_CONTROL_H
 #define DYNAMIC_CONTROL_H
 
-#include <stddef.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 #define DC_NOEXCEPT noexcept
@@ -15,13 +15,31 @@ extern "C" {
 // restore the original signature. Slot accesses must always be atomic.
 typedef void (*DcEntry)(void);
 
-// Compiler ABI: four pointer-sized fields, in this order. Descriptors are
-// immutable; each target points to a separate, pointer-aligned writable slot.
+// Per-function hook callback invoked with the context pointer from DcHooks.
+typedef void (*DcHook)(void *ctx);
+
+// Hook pair attached to a function when enabled. Must remain valid while
+// attached and while any in-flight guarded call may still be executing.
+typedef struct DcHooks {
+  DcHook acquire;
+  DcHook release;
+  void *ctx;
+} DcHooks;
+
+// Compiler ABI: six pointer-sized fields, in this order. Descriptors are
+// immutable; target and hooks each point to a pointer-aligned writable slot.
 typedef struct DcFunction {
   const char *name;
+  // Pointer to the wrapped function. Used in dc_find_by_addr
+  DcEntry entry;
+  // Pointer to the original function body
   DcEntry body;
+  // Pointer to the entry->body->exit wrapped impl
   DcEntry guard;
+  // Slot with the active address
   DcEntry *target;
+  // Pointer to the actual implementations of entry and exit hooks
+  const DcHooks **hooks;
 } DcFunction;
 
 // One registration node per module, linked by its constructor before main.
@@ -32,19 +50,24 @@ typedef struct DcModule {
   struct DcModule *next;
 } DcModule;
 
+typedef bool (*DcVisitor)(const DcFunction *function, void *ctx);
+
+// Compiler-called runtime entry points.
 void __dc_register_module(DcModule *module) DC_NOEXCEPT;
+const DcHooks *__dc_enter(const DcFunction *function) DC_NOEXCEPT;
+void __dc_exit(const DcHooks *hooks) DC_NOEXCEPT;
 
-// Exact, unique LLVM/linkage names. Missing names return NULL.
-// Call after startup registration. Handles remain valid until exit.
+// Discovery API. Call after startup registration. Handles live until exit.
 const DcFunction *dc_find(const char *name) DC_NOEXCEPT;
-// Require a non-null handle returned by dc_find. Future entries select the
-// published destination; calls racing with a toggle can take either path.
-void dc_enable(const DcFunction *function) DC_NOEXCEPT;
-void dc_disable(const DcFunction *function) DC_NOEXCEPT;
+const DcFunction *dc_find_by_addr(const void *addr) DC_NOEXCEPT;
+void dc_for_each(DcVisitor visitor, void *ctx) DC_NOEXCEPT;
 
-// Supplied by the application or benchmark backend.
-void dc_acquire(const DcFunction *function) DC_NOEXCEPT;
-void dc_release(const DcFunction *function) DC_NOEXCEPT;
+// Control API (serialized internally by a control-plane mutex).
+// DcHooks is copied and interned inside the runtime (living until exit); if
+// hooks.ctx is non-null, the caller ensures the pointed-to context stays valid
+// while in-flight calls may still use it.
+void dc_enable(const DcFunction *function, DcHooks hooks) DC_NOEXCEPT;
+void dc_disable(const DcFunction *function) DC_NOEXCEPT;
 
 #ifdef __cplusplus
 }

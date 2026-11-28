@@ -4,9 +4,15 @@
 #include <cstdio>
 #include <cstring>
 
-extern "C" std::uint64_t bench_plain(std::uint64_t) noexcept;
-extern "C" std::uint64_t bench_controlled(std::uint64_t) noexcept;
-extern "C" const char *bench_target_compiler() noexcept;
+extern "C" {
+std::uint64_t bench_plain(std::uint64_t) noexcept;
+std::uint64_t bench_controlled(std::uint64_t) noexcept;
+const char *bench_target_compiler() noexcept;
+void bench_empty_acquire(void *) noexcept;
+void bench_empty_release(void *) noexcept;
+}
+
+static const DcHooks kEmptyHooks{bench_empty_acquire, bench_empty_release, nullptr};
 
 template <auto Target>
 static void BM_Call(benchmark::State &state) {
@@ -37,11 +43,11 @@ int main(int argc, char **argv) {
   }
   const DcFunction *function = dc_find("bench_controlled");
   if (!function || dc_find("bench_plain")) {
-    std::fprintf(stderr, "Expected exactly the annotated target to be registered\n");
+    std::fprintf(stderr, "Expected bench_controlled (and not bench_plain) to be registered\n");
     return 1;
   }
   if (std::strcmp(mode, "hooked") == 0)
-    dc_enable(function);
+    dc_enable(function, kEmptyHooks);
   else
     dc_disable(function);
 

@@ -4,10 +4,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <thread>
 
 extern "C" {
-std::uint64_t plain(std::uint64_t) noexcept;
 std::uint64_t controlled(std::uint64_t) noexcept;
 void notify(std::uint64_t *) noexcept;
 std::uint64_t recursive(std::uint64_t) noexcept;
@@ -20,7 +20,23 @@ std::uint64_t other_module(std::uint64_t) noexcept;
 }
 
 namespace {
-std::atomic<unsigned> acquires{0}, releases{0};
+struct Counter {
+  std::atomic<unsigned> acquires{0};
+  std::atomic<unsigned> releases{0};
+};
+
+void count_acquire(void *ctx) noexcept {
+  static_cast<Counter *>(ctx)->acquires.fetch_add(1, std::memory_order_relaxed);
+}
+
+void count_release(void *ctx) noexcept {
+  static_cast<Counter *>(ctx)->releases.fetch_add(1, std::memory_order_relaxed);
+}
+
+Counter counter_a, counter_b;
+const DcHooks hooks_a{count_acquire, count_release, &counter_a};
+const DcHooks hooks_b{count_acquire, count_release, &counter_b};
+
 const DcFunction *disable_current = nullptr;
 
 void check(bool condition, const char *message) {
@@ -37,86 +53,113 @@ const DcFunction *find(const char *name) {
 }
 }
 
-// Audit backend replaces the mock only in this correctness fixture.
-extern "C" void dc_acquire(const DcFunction *function) noexcept {
-  check(function && function->body && function->guard && function->target,
-        "descriptor ABI");
-  acquires.fetch_add(1, std::memory_order_relaxed);
-}
-extern "C" void dc_release(const DcFunction *) noexcept {
-  releases.fetch_add(1, std::memory_order_relaxed);
-}
 extern "C" void fixture_disable_current() noexcept {
   if (disable_current)
     dc_disable(disable_current);
 }
 
-int main(int argc, char **) {
-  check(plain(7) == 22 && controlled(7) == 22, "initial results");
-  check(dc_find("plain") == nullptr, "unannotated function absent");
+int main(int argc, char **argv) {
+  check(controlled(7) == 22, "initial result");
   check(dc_find("missing") == nullptr, "missing name");
-  if (argc > 1) {
+
+  if (argc > 1 && std::strcmp(argv[1], "--expect-unprepared") == 0) {
     check(dc_find("controlled") == nullptr, "pass disabled");
-    check(acquires == 0 && releases == 0, "disabled pass has no hooks");
-    std::puts("smoke: compiler switch off leaves annotations inert");
+    check(dc_find("sum10") == nullptr, "pass disabled (sum10)");
+    std::puts("smoke: plugin off leaves targets unprepared");
+    return 0;
+  }
+
+  if (argc > 1 && std::strcmp(argv[1], "--expect-default-threshold") == 0) {
+    // Default -dc-min-insts=10 skips tiny 3-inst controlled() and prepares >=10-inst sum10().
+    check(dc_find("controlled") == nullptr, "tiny function skipped under default threshold");
+    const auto *sum = find("sum10");
+    dc_enable(sum, hooks_a);
+    check(sum10(1, 2, 3, 4, 5, 6, 7, 8, 9, 10) == 55, "sum10 result");
+    check(counter_a.acquires == 1 && counter_a.releases == 1, "sum10 hooked");
+    dc_disable(sum);
+    std::puts("smoke: default 10-instruction threshold verified");
     return 0;
   }
 
   const auto *function = find("controlled");
-  check(acquires == 0 && releases == 0, "starts disabled");
-  dc_enable(function);
-  check(controlled(7) == 22 && acquires == 1 && releases == 1, "enabled direct call");
+  check(dc_find_by_addr(reinterpret_cast<const void *>(&controlled)) == function,
+        "dc_find_by_addr matches entry");
+
+  unsigned count = 0;
+  dc_for_each(
+      [](const DcFunction *, void *ctx) noexcept {
+        ++*static_cast<unsigned *>(ctx);
+        return true;
+      },
+      &count);
+  check(count >= 7, "dc_for_each enumerates both modules");
+
+  check(counter_a.acquires == 0 && counter_a.releases == 0, "starts disabled");
+  dc_enable(function, hooks_a);
+  check(controlled(7) == 22 && counter_a.acquires == 1 && counter_a.releases == 1,
+        "enabled direct call");
   auto *address = &controlled;
-  check(address(8) == 25 && acquires == 2 && releases == 2, "function address");
+  check(address(8) == 25 && counter_a.acquires == 2 && counter_a.releases == 2,
+        "function address");
+
+  // Bind a different hook set to a second function concurrently.
+  auto *other = find("other_module");
+  dc_enable(other, hooks_b);
+  check(other_module(7) == 9 && counter_b.acquires == 1 && counter_b.releases == 1,
+        "second module with independent hook set");
+  check(counter_a.acquires == 2, "independent hook counters do not collide");
+  dc_disable(other);
   dc_disable(function);
-  check(controlled(7) == 22 && acquires == 2 && releases == 2, "disabled again");
+  check(controlled(7) == 22 && counter_a.acquires == 2 && counter_a.releases == 2,
+        "disabled again");
 
   auto *notification = find("notify");
-  dc_enable(notification);
+  dc_enable(notification, hooks_a);
   std::uint64_t value = 10;
   notify(&value);
-  check(value == 11 && acquires == 3 && releases == 3, "void/pointer forwarding");
+  check(value == 11 && counter_a.acquires == 3 && counter_a.releases == 3,
+        "void/pointer forwarding");
   dc_disable(notification);
 
   auto *recursion = find("recursive");
-  dc_enable(recursion);
-  auto before = acquires.load();
-  check(recursive(5) == 120 && acquires > before && acquires == releases,
+  dc_enable(recursion, hooks_a);
+  auto before = counter_a.acquires.load();
+  check(recursive(5) == 120 && counter_a.acquires > before &&
+            counter_a.acquires == counter_a.releases,
         "recursive result and balanced hooks");
   dc_disable(recursion);
 
   auto *sum = find("sum10");
-  dc_enable(sum);
-  check(sum10(1, 2, 3, 4, 5, 6, 7, 8, 9, 10) == 55,
-        "stack argument forwarding");
+  dc_enable(sum, hooks_a);
+  check(sum10(1, 2, 3, 4, 5, 6, 7, 8, 9, 10) == 55, "stack argument forwarding");
   dc_disable(sum);
+
   auto *fp = find("floating");
-  dc_enable(fp);
+  dc_enable(fp, hooks_a);
   check(floating(1.25, 2.5) == 3.75, "floating-point forwarding");
   dc_disable(fp);
-  auto *other = find("other_module");
-  dc_enable(other);
-  check(other_module(7) == 9, "second module registration");
-  dc_disable(other);
 
   disable_current = find("disable_self");
-  dc_enable(disable_current);
-  before = acquires.load();
+  dc_enable(disable_current, hooks_a);
+  before = counter_a.acquires.load();
   check(disable_self(7) == 8, "disable inside active invocation");
-  check(acquires == before + 1 && releases == acquires,
+  check(counter_a.acquires == before + 1 && counter_a.releases == counter_a.acquires,
         "active guard still releases after disable");
-  check(disable_self(7) == 8 && acquires == before + 1, "next entry unhooked");
+  check(disable_self(7) == 8 && counter_a.acquires == before + 1, "next entry unhooked");
   disable_current = nullptr;
 
   std::thread toggler([&] {
     for (unsigned i = 0; i < 100000; ++i) {
-      dc_enable(function);
-      dc_disable(function);
+      dc_enable(function, (i & 1) ? hooks_a : hooks_b);
+      if ((i & 3) == 0)
+        dc_disable(function);
     }
   });
   for (unsigned i = 0; i < 100000; ++i)
-    check(controlled(i) == i * 3 + 1, "call racing with toggle");
+    check(controlled(i) == i * 3 + 1, "call racing with toggle/swap");
   toggler.join();
-  check(acquires == releases, "balanced permits after concurrent toggling");
-  std::puts("smoke: annotations, two modules, direct/indirect calls, recursion, ABI, toggles passed");
+  check(counter_a.acquires == counter_a.releases, "balanced hook A after concurrent swap");
+  check(counter_b.acquires == counter_b.releases, "balanced hook B after concurrent swap");
+
+  std::puts("smoke: threshold, discovery, per-function hooks, two modules, recursion, ABI, concurrent swap passed");
 }

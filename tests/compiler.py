@@ -11,8 +11,8 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run(args):
-    subprocess.run([str(arg) for arg in args], check=True, cwd=ROOT)
+def run(args, env=None):
+    subprocess.run([str(arg) for arg in args], check=True, cwd=ROOT, env=env)
 
 
 def run_pipe(producer, consumer):
@@ -79,17 +79,18 @@ def main():
     filecheck = find_tool(tools, "FileCheck")
     if opt and filecheck:
         ir_test = ROOT / "tests/plugin.ll"
-        run_pipe([opt, f"-load-pass-plugin={plugin}", "-passes=dynamic-control",
+        run_pipe([opt, f"-load-pass-plugin={plugin}", "-passes=dynamic-control-plugin",
                   "-verify-each", "-S", ir_test], [filecheck, ir_test])
         run_pipe([opt, f"-load-pass-plugin={plugin}",
-                  "-passes=dynamic-control,dynamic-control", "-verify-each", "-S", ir_test],
+                  "-passes=dynamic-control-plugin,dynamic-control-plugin", "-verify-each", "-S", ir_test],
                  [filecheck, ir_test])
         run_pipe([opt, f"-load-pass-plugin={plugin}", "-passes=default<O2>",
                   "-verify-each", "-S", ir_test], [filecheck, ir_test, "--check-prefix=OPT"])
         run_pipe([opt, "-passes=default<O2>", "-S", ir_test],
                  [filecheck, ir_test, "--check-prefix=OFF"])
 
-    enable_flags = [f"-fpass-plugin={plugin}"]
+    enable_all_flags = [f"-fpass-plugin={plugin}"]
+    min_insts_env = {**os.environ, "DC_MIN_INSTS": "1"}
     for level in (0, 2):
         for enabled in (False, True):
             label = f"O{level}-{'on' if enabled else 'off'}"
@@ -98,9 +99,10 @@ def main():
             objects = []
             for source in ("targets", "targets_extra"):
                 obj = output / f"{source}-{label}.o"
-                flags = enable_flags if enabled else []
+                flags = enable_all_flags if enabled else []
                 run([args.clang, *target_flags, *lto_flags, "-std=c++17", f"-O{level}",
-                     "-fno-exceptions", *flags, "-c", ROOT / f"tests/{source}.cc", "-o", obj])
+                     "-fno-exceptions", *flags, "-c", ROOT / f"tests/{source}.cc", "-o", obj],
+                    env=min_insts_env if enabled else None)
                 objects.append(obj)
             exe = output / f"smoke-{label}"
             run([args.cxx, *target_flags, *lto_flags, *link_flags,
@@ -109,12 +111,28 @@ def main():
                  *objects, "-o", exe])
             run([exe] + ([] if enabled else ["--expect-unprepared"]))
 
-    for suffix, flags in (("ll", ["-S", "-emit-llvm"]), ("s", ["-S"])):
-        run([args.clang, *target_flags, "-std=c++17", "-O2", "-fno-exceptions", *enable_flags,
-             *flags, ROOT / "tests/targets.cc", "-o",
-             output / f"targets-O2-on.{suffix}"])
+    # Verify default threshold (10) at O2 without overriding DC_MIN_INSTS.
+    default_env = {k: v for k, v in os.environ.items() if k != "DC_MIN_INSTS"}
+    default_objects = []
+    for source in ("targets", "targets_extra"):
+        obj = output / f"{source}-O2-default.o"
+        run([args.clang, *target_flags, *lto_flags, "-std=c++17", "-O2", "-fno-exceptions",
+             f"-fpass-plugin={plugin}", "-c", ROOT / f"tests/{source}.cc", "-o", obj],
+            env=default_env)
+        default_objects.append(obj)
+    default_exe = output / "smoke-O2-default"
+    run([args.cxx, *target_flags, *lto_flags, *link_flags,
+         "-std=c++17", "-O2", "-pthread", "-Iruntime",
+         ROOT / "runtime/dynamic_control.cc", ROOT / "tests/smoke.cc",
+         *default_objects, "-o", default_exe])
+    run([default_exe, "--expect-default-threshold"])
 
-    print("plugin: prototype sanity checks passed")
+    for suffix, flags in (("ll", ["-S", "-emit-llvm"]), ("s", ["-S"])):
+        run([args.clang, *target_flags, "-std=c++17", "-O2", "-fno-exceptions", *enable_all_flags,
+             *flags, ROOT / "tests/targets.cc", "-o",
+             output / f"targets-O2-on.{suffix}"], env=min_insts_env)
+
+    print("plugin: generalized checks passed")
 
 
 if __name__ == "__main__":
