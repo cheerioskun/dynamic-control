@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print empty-hook timings from randomized blocks of the three call paths."""
+"""Print empty-hook timings from randomized blocks across call paths."""
 
 import argparse
 import json
@@ -9,25 +9,32 @@ import statistics
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-MODES = ("baseline", "unhooked", "hooked")
+DC_MODES = ("baseline", "unhooked", "hooked")
+XRAY_MODES = ("xray-unhooked", "xray-hooked")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "build/bench/dc_bench")
+    parser.add_argument("--xray-binary", type=Path, default=ROOT / "build/bench/dc_xray_bench")
     parser.add_argument("--repetitions", type=int, default=7)
     parser.add_argument("--min-time", default="0.2s")
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("repetitions must be positive")
-    samples = {mode: [] for mode in MODES}
+
+    cases = [(mode, args.binary) for mode in DC_MODES]
+    if args.xray_binary.is_file():
+        cases.extend((mode, args.xray_binary) for mode in XRAY_MODES)
+
+    samples = {mode: [] for mode, _ in cases}
     rng = random.Random(0)
     for _ in range(args.repetitions):
-        modes = list(MODES)
-        rng.shuffle(modes)
-        for mode in modes:
+        order = list(cases)
+        rng.shuffle(order)
+        for mode, binary in order:
             result = subprocess.run(
-                [str(args.binary.resolve()), f"--dc-mode={mode}",
+                [str(binary.resolve()), f"--dc-mode={mode}",
                  f"--benchmark_min_time={args.min_time}", "--benchmark_format=json"],
                 capture_output=True, text=True, check=True)
             rows = [row for row in json.loads(result.stdout)["benchmarks"]

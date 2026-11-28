@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Exercise the actual patched compiler and runtime at O0 and O2."""
+"""Exercise the out-of-tree LLVM pass plugin and runtime at O0, O2, and LTO."""
 
 import argparse
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,21 +15,56 @@ def run(args):
     subprocess.run([str(arg) for arg in args], check=True, cwd=ROOT)
 
 
+def run_pipe(producer, consumer):
+    p1 = subprocess.Popen([str(arg) for arg in producer], stdout=subprocess.PIPE, cwd=ROOT)
+    try:
+        p2 = subprocess.run([str(arg) for arg in consumer], stdin=p1.stdout, check=True, cwd=ROOT)
+    finally:
+        p1.stdout.close()
+        rc = p1.wait()
+    if rc != 0:
+        raise subprocess.CalledProcessError(rc, producer)
+    return p2
+
+
+def default_clang():
+    local = ROOT / "build/llvm/bin/clang++"
+    if local.is_file():
+        return local
+    found = shutil.which("clang++")
+    return Path(found) if found else local
+
+
+def find_tool(tools_dir, name):
+    candidate = tools_dir / name
+    if candidate.is_file():
+        return candidate
+    found = shutil.which(name)
+    return Path(found) if found else None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--clang", type=Path, default=ROOT / "build/llvm/bin/clang++")
+    parser.add_argument("--clang", type=Path, default=default_clang())
+    parser.add_argument("--plugin", type=Path,
+                        default=ROOT / "build/plugin/DynamicControlPlugin.so")
     parser.add_argument("--cxx", default=os.environ.get("CXX", "c++"))
     parser.add_argument("--lto", choices=("full", "thin"))
     args = parser.parse_args()
     if not args.clang.is_file():
-        parser.error("patched clang++ not found; run make compiler first")
+        parser.error(f"clang++ not found at {args.clang}; install clang or pass --clang")
+    if not args.plugin.is_file():
+        parser.error(f"pass plugin not found at {args.plugin}; run make plugin first")
+
+    plugin = args.plugin.resolve()
     output = ROOT / "build/tests"
     output.mkdir(parents=True, exist_ok=True)
     target_flags = []
     if platform.system() == "Darwin":
         sdk = subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip()
         target_flags = ["-isysroot", sdk]
-    tools = args.clang.parent
+
+    tools = args.clang.resolve().parent
     lto_flags = [f"-flto={args.lto}"] if args.lto else []
     link_flags = []
     if args.lto:
@@ -36,9 +72,24 @@ def main():
         if platform.system() == "Darwin":
             link_flags = [f"-Wl,-lto_library,{tools.parent}/lib/libLTO.dylib"]
         else:
-            link_flags = [f"-fuse-ld={tools}/ld.lld"]
-    run([tools / "llvm-lit", "-v",
-         ROOT / "third_party/llvm/llvm/test/Transforms/Instrumentation/dynamic-control.ll"])
+            lld = find_tool(tools, "ld.lld")
+            link_flags = [f"-fuse-ld={lld}" if lld else "-fuse-ld=lld"]
+
+    opt = find_tool(tools, "opt")
+    filecheck = find_tool(tools, "FileCheck")
+    if opt and filecheck:
+        ir_test = ROOT / "tests/plugin.ll"
+        run_pipe([opt, f"-load-pass-plugin={plugin}", "-passes=dynamic-control",
+                  "-verify-each", "-S", ir_test], [filecheck, ir_test])
+        run_pipe([opt, f"-load-pass-plugin={plugin}",
+                  "-passes=dynamic-control,dynamic-control", "-verify-each", "-S", ir_test],
+                 [filecheck, ir_test])
+        run_pipe([opt, f"-load-pass-plugin={plugin}", "-passes=default<O2>",
+                  "-verify-each", "-S", ir_test], [filecheck, ir_test, "--check-prefix=OPT"])
+        run_pipe([opt, "-passes=default<O2>", "-S", ir_test],
+                 [filecheck, ir_test, "--check-prefix=OFF"])
+
+    enable_flags = [f"-fpass-plugin={plugin}"]
     for level in (0, 2):
         for enabled in (False, True):
             label = f"O{level}-{'on' if enabled else 'off'}"
@@ -47,9 +98,9 @@ def main():
             objects = []
             for source in ("targets", "targets_extra"):
                 obj = output / f"{source}-{label}.o"
-                flags = ["-mllvm", "-dc-enable"] if enabled else []
-                run([args.clang, *target_flags, *lto_flags, "-std=c++17", f"-O{level}", "-fno-exceptions",
-                     *flags, "-c", ROOT / f"tests/{source}.cc", "-o", obj])
+                flags = enable_flags if enabled else []
+                run([args.clang, *target_flags, *lto_flags, "-std=c++17", f"-O{level}",
+                     "-fno-exceptions", *flags, "-c", ROOT / f"tests/{source}.cc", "-o", obj])
                 objects.append(obj)
             exe = output / f"smoke-{label}"
             run([args.cxx, *target_flags, *lto_flags, *link_flags,
@@ -59,11 +110,11 @@ def main():
             run([exe] + ([] if enabled else ["--expect-unprepared"]))
 
     for suffix, flags in (("ll", ["-S", "-emit-llvm"]), ("s", ["-S"])):
-        run([args.clang, *target_flags, "-std=c++17", "-O2", "-fno-exceptions", "-mllvm",
-             "-dc-enable", *flags, ROOT / "tests/targets.cc", "-o",
+        run([args.clang, *target_flags, "-std=c++17", "-O2", "-fno-exceptions", *enable_flags,
+             *flags, ROOT / "tests/targets.cc", "-o",
              output / f"targets-O2-on.{suffix}"])
 
-    print("compiler: prototype sanity checks passed")
+    print("plugin: prototype sanity checks passed")
 
 
 if __name__ == "__main__":

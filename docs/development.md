@@ -1,21 +1,35 @@
 # Development
 
-The Docker image includes a built patched LLVM and the tools needed for the
-empty-hook benchmark. From its shell, run `make bench` or `make test test-compiler`.
+`dynamic-control` builds as a standalone out-of-tree LLVM New Pass Manager
+plugin (`plugin/DynamicControlPlugin.cpp`) against stock Clang/LLVM — no LLVM
+fork or source rebuild is required.
 
-For native builds, `make compiler` fetches the release selected in
-`toolchain.json`, applies `patches/llvm/series`, and builds the native backend.
-An existing LLVM development checkout with local commits is left intact.
-Setup will not overwrite uncommitted source edits.
+## Prerequisites
 
-Compiler source lives in `third_party/llvm`; build output is in `build/llvm`.
-`DC_BUILD_JOBS` controls parallelism, defaulting to two jobs. Extra CMake options
-can be passed to `scripts/build-llvm.sh`.
+- Stock Clang and LLVM development headers (`llvm-config` and `LLVMConfig.cmake`)
+  - Ubuntu: `sudo apt-get install build-essential clang lld llvm llvm-dev cmake ninja-build python3`
+  - macOS: `brew install llvm cmake ninja` (pass `LLVM_DIR=$(brew --prefix llvm)/lib/cmake/llvm` if not on `PATH`)
+- CMake 3.20+, Ninja, Python 3
 
-Edit and commit compiler changes locally inside the LLVM checkout. Export them
-with ordinary `git format-patch` relative to the release tag, and list the patch
-filenames in `patches/llvm/series`. There are no automatic commit hooks or
-source-tree matching checks. The parent submodule pin stays at upstream.
+## Common commands
 
-Application-specific patches and result notes belong together under `results/`.
+```sh
+make plugin          # build build/plugin/DynamicControlPlugin.so
+make test            # runtime unit tests
+make test-plugin     # IR FileCheck + O0/O2 execution checks via -fpass-plugin
+make bench           # build and run empty-hook microbenchmarks (plus XRay on Linux)
+make clean           # remove build/runtime, build/plugin, build/bench, build/tests
+```
+
+To test Full LTO or ThinLTO:
+
+```sh
+python3 tests/compiler.py --lto full
+python3 tests/compiler.py --lto thin
+```
+
+Override `LLVM_DIR` or `CLANG` on the command line when targeting a specific
+LLVM installation (for example, `make plugin LLVM_DIR=/path/to/cmake/llvm`).
+
+Application-specific patches and result notes live under `results/`.
 The benchmark source and empty hooks live in `bench/`.

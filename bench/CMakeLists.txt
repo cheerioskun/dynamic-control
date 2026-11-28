@@ -1,8 +1,17 @@
-set(DC_CLANG "${PROJECT_SOURCE_DIR}/build/llvm/bin/clang++" CACHE FILEPATH
-    "Patched LLVM 23 compiler used only for benchmark targets")
+set(DC_CLANG "" CACHE FILEPATH "Clang++ used to compile benchmark targets with the pass plugin")
+set(DC_PLUGIN "${PROJECT_SOURCE_DIR}/build/plugin/DynamicControlPlugin.so" CACHE FILEPATH
+    "Path to DynamicControlPlugin.so")
 option(DC_LTO "Build targets, harness, and runtime with full LTO (use DC_CLANG as CXX)" OFF)
+option(DC_BUILD_XRAY "Build the optional LLVM XRay comparison benchmark when supported" ON)
+
+if(NOT DC_CLANG)
+  find_program(DC_CLANG NAMES clang++ PATHS "${PROJECT_SOURCE_DIR}/build/llvm/bin")
+endif()
 if(NOT EXISTS "${DC_CLANG}")
-  message(FATAL_ERROR "Patched clang++ not found; run make compiler first or set DC_CLANG")
+  message(FATAL_ERROR "clang++ not found; install clang or set DC_CLANG")
+endif()
+if(NOT EXISTS "${DC_PLUGIN}")
+  message(FATAL_ERROR "DynamicControlPlugin not found at ${DC_PLUGIN}; run make plugin first")
 endif()
 
 include(FetchContent)
@@ -15,10 +24,10 @@ FetchContent_Declare(googlebenchmark
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(googlebenchmark)
 
-# Only targets.cc goes through the extension. Harness, runtime, and
+# Only targets.cc goes through the pass plugin. Harness, runtime, and
 # benchmark library share the same fixed host compiler and build settings.
 set(target_object "${CMAKE_CURRENT_BINARY_DIR}/targets.o")
-set(target_flags -std=c++17 -O2 -fno-exceptions -fno-lto -mllvm -dc-enable)
+set(target_flags -std=c++17 -O2 -fno-exceptions -fno-lto "-fpass-plugin=${DC_PLUGIN}")
 if(DC_LTO)
   list(REMOVE_ITEM target_flags -fno-lto)
   list(APPEND target_flags -flto=full)
@@ -31,7 +40,7 @@ endif()
 add_custom_command(OUTPUT "${target_object}"
   COMMAND "${DC_CLANG}" ${target_flags} -c "${CMAKE_CURRENT_SOURCE_DIR}/targets.cc"
           -o "${target_object}"
-  DEPENDS targets.cc "${DC_CLANG}"
+  DEPENDS targets.cc "${DC_CLANG}" "${DC_PLUGIN}"
   VERBATIM)
 set_source_files_properties("${target_object}" PROPERTIES GENERATED TRUE EXTERNAL_OBJECT TRUE)
 add_executable(dc_bench bench.cc empty_hooks.cc "${target_object}")
@@ -48,5 +57,41 @@ if(DC_LTO)
     target_link_options(dc_bench PRIVATE "-Wl,-lto_library,${dc_tools}/../lib/libLTO.dylib")
   else()
     target_link_options(dc_bench PRIVATE "-fuse-ld=${dc_tools}/ld.lld")
+  endif()
+endif()
+
+# Optional LLVM XRay comparison benchmark (requires compiler-rt XRay runtime, e.g. Linux).
+if(DC_BUILD_XRAY AND NOT APPLE)
+  set(xray_probe_src "${CMAKE_CURRENT_BINARY_DIR}/xray_probe.cc")
+  set(xray_probe_bin "${CMAKE_CURRENT_BINARY_DIR}/xray_probe")
+  file(WRITE "${xray_probe_src}"
+    "#include <xray/xray_interface.h>\n"
+    "[[clang::xray_always_instrument]] int f(int x) { return x + 1; }\n"
+    "int main() { return __xray_unpatch() == XRayPatchingStatus::SUCCESS ? 0 : 1; }\n")
+  execute_process(
+    COMMAND "${DC_CLANG}" -std=c++17 -O2 -fxray-instrument -fxray-instruction-threshold=1
+            "${xray_probe_src}" -o "${xray_probe_bin}"
+    RESULT_VARIABLE xray_probe_rc
+    OUTPUT_QUIET ERROR_QUIET)
+  if(xray_probe_rc EQUAL 0)
+    message(STATUS "LLVM XRay runtime detected; building dc_xray_bench")
+    set(xray_target_obj "${CMAKE_CURRENT_BINARY_DIR}/xray_targets.o")
+    set(xray_bench_bin "${PROJECT_BINARY_DIR}/dc_xray_bench")
+    add_custom_command(OUTPUT "${xray_target_obj}"
+      COMMAND "${DC_CLANG}" -std=c++17 -O2 -fno-exceptions -fno-lto
+              -fxray-instrument -fxray-instruction-threshold=1
+              -c "${CMAKE_CURRENT_SOURCE_DIR}/xray_targets.cc" -o "${xray_target_obj}"
+      DEPENDS xray_targets.cc "${DC_CLANG}"
+      VERBATIM)
+    add_custom_command(OUTPUT "${xray_bench_bin}"
+      COMMAND "${DC_CLANG}" -std=c++17 -O2 -pthread -fxray-instrument
+              "-I$<TARGET_PROPERTY:benchmark::benchmark,INTERFACE_INCLUDE_DIRECTORIES>"
+              "${CMAKE_CURRENT_SOURCE_DIR}/xray_bench.cc" "${xray_target_obj}"
+              "$<TARGET_FILE:benchmark::benchmark>" -o "${xray_bench_bin}"
+      DEPENDS xray_bench.cc "${xray_target_obj}" benchmark::benchmark "${DC_CLANG}"
+      VERBATIM)
+    add_custom_target(dc_xray_bench ALL DEPENDS "${xray_bench_bin}")
+  else()
+    message(STATUS "LLVM XRay runtime not available for ${DC_CLANG}; skipping dc_xray_bench")
   endif()
 endif()

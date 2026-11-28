@@ -1,25 +1,34 @@
-.PHONY: all configure test setup compiler test-compiler bench
+.PHONY: all runtime plugin test test-plugin bench clean
 
-all: configure
+# Auto-detect stock LLVM on PATH (e.g. apt / Homebrew) or fall back to local build/llvm.
+LLVM_CONFIG ?= $(shell command -v llvm-config 2>/dev/null || echo $(CURDIR)/build/llvm/bin/llvm-config)
+LLVM_DIR ?= $(shell "$(LLVM_CONFIG)" --cmakedir 2>/dev/null || echo $(CURDIR)/build/llvm/lib/cmake/llvm)
+LLVM_BIN := $(shell "$(LLVM_CONFIG)" --bindir 2>/dev/null || echo $(CURDIR)/build/llvm/bin)
+CLANG ?= $(LLVM_BIN)/clang++
+PLUGIN := $(CURDIR)/build/plugin/DynamicControlPlugin.so
 
-configure:
+all: runtime plugin
+
+runtime:
 	cmake -S . -B build/runtime -DCMAKE_BUILD_TYPE=Release
-	cmake --build build/runtime --parallel 2
+	cmake --build build/runtime --parallel
 
-test: configure
+plugin:
+	cmake -S plugin -B build/plugin -DCMAKE_BUILD_TYPE=Release -DLLVM_DIR="$(LLVM_DIR)"
+	cmake --build build/plugin --parallel
+
+test: runtime
 	ctest --test-dir build/runtime --output-on-failure
 
-setup:
-	python3 scripts/llvm.py setup
+test-plugin: plugin
+	python3 tests/compiler.py --clang "$(CLANG)" --plugin "$(PLUGIN)"
 
-compiler:
-	./scripts/build-llvm.sh
-
-test-compiler:
-	python3 tests/compiler.py
-
-bench:
+bench: plugin
 	cmake -S . -B build/bench -G Ninja -DCMAKE_BUILD_TYPE=Release \
-		-DDC_BUILD_BENCH=ON -DBUILD_TESTING=OFF
-	cmake --build build/bench --parallel 2
+		-DDC_BUILD_BENCH=ON -DBUILD_TESTING=OFF \
+		-DDC_CLANG="$(CLANG)" -DDC_PLUGIN="$(PLUGIN)"
+	cmake --build build/bench --parallel
 	python3 bench/run.py
+
+clean:
+	rm -rf build/runtime build/plugin build/bench build/tests

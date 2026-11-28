@@ -33,11 +33,12 @@ new file mode 100644
 index 0000000..e61d345
 --- /dev/null
 +++ b/breakwater/apps/netbench/src/Makefile.parity
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,30 @@
 +# Hardcoded and compiler-generated control around the same netbench work.
 +MODE ?= hardcoded
 +DC_ROOT ?= $(abspath $(ROOT_PATH)/../..)
-+DC_CXX ?= $(DC_ROOT)/build/llvm/bin/clang++
++DC_CXX ?= clang++
++DC_PLUGIN ?= $(DC_ROOT)/build/plugin/DynamicControlPlugin.so
 +DC_ARCH ?= native
 +BUILD_PATH := ../build-parity/$(MODE)
 +include Makefile
@@ -52,7 +53,7 @@ index 0000000..e61d345
 +FLAGS := $(filter-out -mavx512f -muintr -flto,$(FLAGS)) -march=$(DC_ARCH)
 +LDFLAGS := $(filter-out -flto,$(LDFLAGS))
 +ifeq ($(MODE),auto)
-+$(BUILD_PATH)/memory_control.o: CXXFLAGS += -DNETBENCH_DC_AUTO -mllvm -dc-enable
++$(BUILD_PATH)/memory_control.o: CXXFLAGS += -DNETBENCH_DC_AUTO -fpass-plugin=$(DC_PLUGIN)
 +lib_obj += $(BUILD_PATH)/dynamic_control.o
 +endif
 +
