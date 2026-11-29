@@ -39,6 +39,60 @@ In this container run, unhooked `dynamic-control` (0.705 ns) and `xray-unhooked`
 than XRay's entry/exit trampoline (+16.40 ns), without `mprotect` code patching
 or a single global handler dispatch.
 
+## Generalized per-function `DcHooks` vs. LLVM XRay on bare-metal x86-64 (November 28, 2026)
+
+### CloudLab `xl170` (`hp126.utah.cloudlab.us`, Intel Xeon E5-2640 v4, Broadwell)
+
+Pinned to CPU 2 (`taskset -c 2 python3 bench/run.py`), stock Ubuntu 24.04 LLVM
+18.1.3, seven randomized blocks:
+
+| Path | Median CPU time | Range | Added vs. baseline |
+|---|---:|---:|---:|
+| `baseline` | 1.186 ns/call | 1.185–1.187 ns | — |
+| `unhooked` (`dynamic-control`) | 2.074 ns/call | 2.074–2.078 ns | +0.888 ns |
+| `xray-unhooked` (`-fxray-instrument`) | 2.155 ns/call | 2.126–2.160 ns | +0.969 ns |
+| `hooked` (`dynamic-control`, per-fn `DcHooks`) | 8.001 ns/call | 7.998–8.023 ns | +6.815 ns |
+| `xray-hooked` (`-fxray-instrument`) | 20.185 ns/call | 20.145–38.517 ns | +18.999 ns |
+
+On full-clock bare-metal `xl170`, `dynamic-control` edges out `xray-unhooked`
+(2.074 vs. 2.155 ns) and has **~2.8× lower added hooked overhead** than XRay
+(+6.82 vs. +19.00 ns) even with generalized per-function `DcHooks` — and ~52×
+lower added overhead than `bpftime` ufunc hooks (~353 ns on the same `xl170`
+hardware class).
+
+On the same node, `sudo ./build/acc/acc_membw_smoke` measured **`6,501.4 MiB`**
+for `101 × 64 MiB` (`6,464 MiB`) of `memset` at **`13,001.5 MiB/s`** via the
+standalone Linux `perf_event_open` Intel `uncore_imc_*` sensor.
+
+### CloudLab `c220g5` (`c220g5-111017.wisc.cloudlab.us`, Intel Xeon Silver 4114, Skylake-SP)
+
+After generalizing the plugin to threshold selection (`-dc-min-insts`, default
+10) and per-function `DcHooks` via `__dc_enter`/`__dc_exit`, we also ran on
+`c220g5-111017` (stock Ubuntu 24.04 LLVM 18.1.3). This blade remained
+hardware-clamped at **800 MHz** (`1.25 ns/cycle`) even under `performance`
+governor; approximate cycle counts at 800 MHz are shown alongside wall-clock
+CPU time:
+
+| Path | Median CPU time (800 MHz) | Range | Approx. cycles |
+|---|---:|---:|---:|
+| `baseline` | 5.029 ns/call | 5.029–5.029 ns | ~4.0 cyc |
+| `xray-unhooked` (`-fxray-instrument`) | 6.140 ns/call | 6.135–6.145 ns | ~4.9 cyc |
+| `unhooked` (`dynamic-control`) | 14.447 ns/call | 14.447–14.454 ns | ~11.6 cyc |
+| `xray-hooked` (`-fxray-instrument`) | 57.148 ns/call | 56.902–57.227 ns | ~45.8 cyc |
+| `hooked` (`dynamic-control`, per-fn `DcHooks`) | 62.314 ns/call | 62.177–68.120 ns | ~49.8 cyc |
+
+On Skylake-SP x86-64, XRay's direct jump/call sled avoids indirect-branch cost
+and its x86-64 trampoline is leaner than on ARM64, whereas our generalized
+`guard` pays 3 indirect branches (`target`, `hooks->acquire`, `hooks->release`)
+plus 2 helper calls (`__dc_enter`/`__dc_exit`). At normal 2.4–3.0 GHz clocks,
+~50 cycles is ~17–20 ns — still ~20× faster than `bpftime` and negligible next
+to real semaphore or memory-bound work.
+
+On the same bare-metal `c220g5` node, `sudo ./build/acc/acc_membw_smoke`
+verified the standalone Linux `perf_event_open` Intel `uncore_imc_*` sensor:
+`50 × 64 MiB` `memset` (`3,200 MiB`) measured **`3,190.4 MiB`** (**99.7%**) at
+**`6,262.1 MiB/s`**, and `make test-acc` passed 2/2 behavioral contract suites.
+
 ## Earlier native runs (November 2026)
 
 These earlier runs used the in-tree patched LLVM 23.1.6 build (O2, no LTO) on
