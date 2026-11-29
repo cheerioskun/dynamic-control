@@ -4,6 +4,7 @@
 #include "perf_sampler.h"
 #include "policy.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -19,6 +20,8 @@ uint64_t mem_worker(uint64_t *buf, size_t count) noexcept;
 }
 
 namespace {
+
+constexpr size_t kMaxSamplesPerThread = 200000;
 
 void sem_acquire_hook(void *ctx) noexcept {
   acc_sem_wait(static_cast<AccSemaphore *>(ctx));
@@ -38,6 +41,28 @@ std::string join_names(const std::vector<std::string> &names) {
     out += names[i];
   }
   return out;
+}
+
+void print_latency_summary(const char *label,
+                           const std::vector<std::vector<uint32_t>> &per_thread) {
+  std::vector<uint32_t> all;
+  size_t total = 0;
+  for (const auto &v : per_thread)
+    total += v.size();
+  if (total == 0) {
+    std::printf("  %-14s n=0\n", label);
+    return;
+  }
+  all.reserve(total);
+  for (const auto &v : per_thread)
+    all.insert(all.end(), v.begin(), v.end());
+  std::sort(all.begin(), all.end());
+  auto pct = [&](double p) -> uint32_t {
+    size_t idx = static_cast<size_t>(p * static_cast<double>(all.size() - 1));
+    return all[idx];
+  };
+  std::printf("  %-14s n=%-8zu p50=%5u us  p99=%6u us  max=%6u us\n", label,
+              all.size(), pct(0.50), pct(0.99), all.back());
 }
 
 } // namespace
@@ -77,6 +102,9 @@ int main(int argc, char **argv) {
         acc_cached_sensor_create(acc_linux_membw_sensor_view(hw_sensor), 200);
     auto cfg = acc_controller_default_config(n_mem_threads);
     cfg.init_cap = n_mem_threads > 1 ? n_mem_threads / 2 : 1;
+    // 2 ms control cadence stays well above Linux CFS wake-up jitter for the
+    // 200 us background sensor poller.
+    cfg.ctl_delay_us = 2000;
     sem = acc_sem_create_adaptive(&cfg, acc_cached_sensor_view(cached_sensor));
     std::puts("closed_loop: using adaptive AccSemaphore + Linux uncore DRAM sensor");
   } else {
@@ -102,6 +130,19 @@ int main(int argc, char **argv) {
   for (auto &b : mem_bufs)
     b.assign(kBufElements, 1);
 
+  // Per-phase, per-thread latency histograms (zero locking on worker hot path).
+  std::vector<std::vector<uint32_t>> cpu_lats[3];
+  std::vector<std::vector<uint32_t>> mem_lats[3];
+  for (int p = 0; p < 3; ++p) {
+    cpu_lats[p].resize(n_cpu_threads);
+    for (auto &v : cpu_lats[p])
+      v.reserve(65536);
+    mem_lats[p].resize(n_mem_threads);
+    for (auto &v : mem_lats[p])
+      v.reserve(16384);
+  }
+
+  std::atomic<int> current_phase{0};
   std::atomic<bool> stop{false};
   std::atomic<bool> run_mem{true};
   std::atomic<bool> policy_active{false};
@@ -115,7 +156,12 @@ int main(int argc, char **argv) {
     workers.emplace_back([&, t] {
       uint64_t local = t + 1;
       while (!stop.load(std::memory_order_relaxed)) {
+        const int p = current_phase.load(std::memory_order_relaxed);
+        const uint64_t t0 = acc_monotonic_us();
         local = cpu_worker(local, 50000);
+        const uint64_t dt = acc_monotonic_us() - t0;
+        if (p >= 0 && p < 3 && cpu_lats[p][t].size() < kMaxSamplesPerThread)
+          cpu_lats[p][t].push_back(static_cast<uint32_t>(dt));
         cpu_ops.fetch_add(1, std::memory_order_relaxed);
       }
       sink.fetch_xor(local, std::memory_order_relaxed);
@@ -134,10 +180,16 @@ int main(int argc, char **argv) {
         }
         // 4 MiB slice per invocation (~300-600 us per call).
         constexpr size_t kSlice = (4 * 1024 * 1024) / sizeof(uint64_t);
-        for (size_t off = 0; off < buf.size() && run_mem.load(std::memory_order_relaxed) &&
+        for (size_t off = 0; off < buf.size() &&
+                             run_mem.load(std::memory_order_relaxed) &&
                              !stop.load(std::memory_order_relaxed);
              off += kSlice) {
+          const int p = current_phase.load(std::memory_order_relaxed);
+          const uint64_t t0 = acc_monotonic_us();
           local ^= mem_worker(buf.data() + off, kSlice);
+          const uint64_t dt = acc_monotonic_us() - t0;
+          if (p >= 0 && p < 3 && mem_lats[p][t].size() < kMaxSamplesPerThread)
+            mem_lats[p][t].push_back(static_cast<uint32_t>(dt));
           mem_ops.fetch_add(1, std::memory_order_relaxed);
         }
       }
@@ -160,7 +212,8 @@ int main(int argc, char **argv) {
   AccSensor bw_view =
       cached_sensor ? acc_cached_sensor_view(cached_sensor) : AccSensor{};
 
-  auto run_phase = [&](const char *name, int seconds) {
+  auto run_phase = [&](int phase_idx, const char *name, int seconds) {
+    current_phase.store(phase_idx, std::memory_order_relaxed);
     uint64_t prev_cpu = cpu_ops.load(std::memory_order_relaxed);
     uint64_t prev_mem = mem_ops.load(std::memory_order_relaxed);
     uint64_t prev_bytes = bw_view.read ? bw_view.read(bw_view.ctx) : 0;
@@ -197,21 +250,32 @@ int main(int argc, char **argv) {
   };
 
   std::puts("\n--- Phase 1: Uncontrolled baseline ---");
-  run_phase("uncontrolled", phase1_sec);
+  run_phase(0, "uncontrolled", phase1_sec);
 
   std::puts("\n--- Phase 2: Closed-loop profiler + policy active ---");
   policy_active.store(true, std::memory_order_relaxed);
-  run_phase("closed-loop", phase2_sec);
+  run_phase(1, "closed-loop", phase2_sec);
 
   std::puts("\n--- Phase 3: Phase shift (mem_worker paused -> auto-disable) ---");
   run_mem.store(false, std::memory_order_relaxed);
-  run_phase("mem-paused", phase3_sec);
+  run_phase(2, "mem-paused", phase3_sec);
 
+  current_phase.store(-1, std::memory_order_relaxed);
   stop.store(true, std::memory_order_relaxed);
   policy_thread.join();
   policy.disable_all();
   for (auto &w : workers)
     w.join();
+
+  const char *phase_names[3] = {"Phase 1 (uncontrolled)",
+                                "Phase 2 (closed-loop)",
+                                "Phase 3 (mem-paused)"};
+  std::puts("\n--- Per-op latency summary (includes semaphore wait for mem_worker) ---");
+  for (int p = 0; p < 3; ++p) {
+    std::printf("%s:\n", phase_names[p]);
+    print_latency_summary("cpu_worker", cpu_lats[p]);
+    print_latency_summary("mem_worker", mem_lats[p]);
+  }
 
   const uint32_t leaked = acc_sem_holders(sem);
   std::printf("\nclosed_loop: done (active_holders=%u, sink=%llu)\n", leaked,
