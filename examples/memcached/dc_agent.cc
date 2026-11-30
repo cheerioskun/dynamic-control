@@ -124,12 +124,14 @@ __attribute__((constructor)) void dc_agent_start() noexcept {
                             : AccSensor{};
     uint64_t prev_bytes = bw_view.read ? bw_view.read(bw_view.ctx) : 0;
     uint64_t prev_us = acc_monotonic_us();
+    size_t window_samples = 0;
     unsigned ticks = 0;
 
     while (!st->stop.load(std::memory_order_relaxed)) {
       std::this_thread::sleep_for(std::chrono::milliseconds(window_ms));
       samples.clear();
       perf_sampler_drain_samples(st->sampler, samples);
+      window_samples += samples.size();
       st->policy->step_samples(samples);
 
       // Print a 1-second telemetry summary.
@@ -146,12 +148,13 @@ __attribute__((constructor)) void dc_agent_start() noexcept {
                 : 0.0;
         auto enabled = st->policy->enabled_names();
         std::fprintf(stderr,
-                     "[dc_agent] dram=%7.1f MiB/s  cap=%2u  qlen=%2llu  "
-                     "holders=%2u  enabled=[%s]\n",
-                     bw, acc_sem_capacity(st->sem),
+                     "[dc_agent] dram=%7.1f MiB/s  samples/s=%5zu  cap=%2u  "
+                     "qlen=%2llu  holders=%2u  enabled=[%s]\n",
+                     bw, window_samples, acc_sem_capacity(st->sem),
                      static_cast<unsigned long long>(
                          acc_sem_queue_length(st->sem)),
                      acc_sem_holders(st->sem), join_names(enabled).c_str());
+        window_samples = 0;
         prev_bytes = now_bytes;
         prev_us = now_us;
       }

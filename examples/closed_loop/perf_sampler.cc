@@ -70,7 +70,10 @@ PerfSampler *perf_sampler_create(uint64_t sample_period) noexcept {
     pe.sample_period = sample_period > 0 ? sample_period : 5000;
     pe.sample_type = PERF_SAMPLE_IP | PERF_SAMPLE_TID | PERF_SAMPLE_CALLCHAIN;
     pe.disabled = 1;
-    pe.exclude_kernel = 1;
+    // Include kernel-mode LLC misses (e.g. copy_from_user inside sendmsg/recv)
+    // while keeping only user-space callchain frames so misses during syscalls
+    // attribute back to the calling application function.
+    pe.exclude_kernel = 0;
     pe.exclude_hv = 1;
     pe.exclude_callchain_kernel = 1;
 
