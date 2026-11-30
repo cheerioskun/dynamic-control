@@ -33,7 +33,7 @@ new file mode 100644
 index 0000000..e61d345
 --- /dev/null
 +++ b/breakwater/apps/netbench/src/Makefile.parity
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,31 @@
 +# Hardcoded and compiler-generated control around the same netbench work.
 +MODE ?= hardcoded
 +DC_ROOT ?= $(abspath $(ROOT_PATH)/../..)
@@ -53,6 +53,7 @@ index 0000000..e61d345
 +FLAGS := $(filter-out -mavx512f -muintr -flto,$(FLAGS)) -march=$(DC_ARCH)
 +LDFLAGS := $(filter-out -flto,$(LDFLAGS))
 +ifeq ($(MODE),auto)
++$(BUILD_PATH)/memory_control.o: export DC_MIN_INSTS := 1
 +$(BUILD_PATH)/memory_control.o: CXXFLAGS += -DNETBENCH_DC_AUTO -fpass-plugin=$(DC_PLUGIN)
 +lib_obj += $(BUILD_PATH)/dynamic_control.o
 +endif
@@ -86,8 +87,15 @@ index 0000000..8c779c1
 +MemSemaphore *semaphore;
 +#ifdef NETBENCH_DC_AUTO
 +const DcFunction *descriptor;
-+#endif
 +
++void AcquireHook(void *ctx) noexcept {
++  static_cast<MemSemaphore *>(ctx)->Wait();
++}
++
++void ReleaseHook(void *ctx) noexcept {
++  static_cast<MemSemaphore *>(ctx)->Post();
++}
++#else
 +void Acquire() noexcept {
 +  semaphore->Wait();
 +}
@@ -95,17 +103,10 @@ index 0000000..8c779c1
 +void Release() noexcept {
 +  semaphore->Post();
 +}
++#endif
 +}  // namespace
 +
-+#ifdef NETBENCH_DC_AUTO
-+extern "C" void dc_acquire(const DcFunction *) noexcept { Acquire(); }
-+extern "C" void dc_release(const DcFunction *) noexcept { Release(); }
-+#define MEMORY_BOUNDARY __attribute__((annotate("dc"), noinline))
-+#else
-+#define MEMORY_BOUNDARY __attribute__((noinline))
-+#endif
-+
-+extern "C" MEMORY_BOUNDARY void
++extern "C" __attribute__((noinline)) void
 +netbench_memory_work(SyntheticWorker **workers, uint64_t iterations) noexcept {
 +#ifndef NETBENCH_DC_AUTO
 +  if (semaphore) Acquire();
@@ -121,8 +122,10 @@ index 0000000..8c779c1
 +#ifdef NETBENCH_DC_AUTO
 +  descriptor = dc_find("netbench_memory_work");
 +  if (!descriptor) return false;  // Never silently run an unprepared build.
-+  if (enabled) dc_enable(descriptor);
-+  else dc_disable(descriptor);
++  if (enabled)
++    dc_enable(descriptor, DcHooks{AcquireHook, ReleaseHook, semaphore});
++  else
++    dc_disable(descriptor);
 +#endif
 +  return true;
 +}
