@@ -55,7 +55,7 @@ PerfSampler *perf_sampler_create(uint64_t sample_period) noexcept {
   if (page_size <= 0)
     return nullptr;
 
-  constexpr size_t kDataPages = 16; // 64 KiB ring per CPU on 4 KiB pages.
+  constexpr size_t kDataPages = 32; // 128 KiB ring per CPU on 4 KiB pages.
   const size_t data_size = static_cast<size_t>(page_size) * kDataPages;
   const size_t mmap_size = static_cast<size_t>(page_size) + data_size;
 
@@ -68,10 +68,11 @@ PerfSampler *perf_sampler_create(uint64_t sample_period) noexcept {
     pe.type = PERF_TYPE_HARDWARE;
     pe.config = PERF_COUNT_HW_CACHE_MISSES;
     pe.sample_period = sample_period > 0 ? sample_period : 5000;
-    pe.sample_type = PERF_SAMPLE_IP | PERF_SAMPLE_TID;
+    pe.sample_type = PERF_SAMPLE_IP | PERF_SAMPLE_TID | PERF_SAMPLE_CALLCHAIN;
     pe.disabled = 1;
     pe.exclude_kernel = 1;
     pe.exclude_hv = 1;
+    pe.exclude_callchain_kernel = 1;
 
     int fd = static_cast<int>(
         syscall(SYS_perf_event_open, &pe, -1, static_cast<int>(cpu), -1, 0));
@@ -106,8 +107,8 @@ PerfSampler *perf_sampler_create(uint64_t sample_period) noexcept {
 
 void perf_sampler_destroy(PerfSampler *sampler) noexcept { delete sampler; }
 
-void perf_sampler_drain(PerfSampler *sampler,
-                        std::vector<uintptr_t> &ips_out) noexcept {
+void perf_sampler_drain_samples(PerfSampler *sampler,
+                                std::vector<PerfSample> &samples_out) noexcept {
   if (!sampler)
     return;
 
@@ -124,17 +125,38 @@ void perf_sampler_drain(PerfSampler *sampler,
       if (hdr.size == 0 || tail + hdr.size > head)
         break;
 
+      const size_t min_body =
+          sizeof(uint64_t) + 2 * sizeof(uint32_t) + sizeof(uint64_t);
       if (hdr.type == PERF_RECORD_SAMPLE &&
-          hdr.size >= sizeof(hdr) + sizeof(uint64_t) + 2 * sizeof(uint32_t)) {
+          hdr.size >= sizeof(hdr) + min_body) {
         struct {
           uint64_t ip;
           uint32_t pid;
           uint32_t tid;
+          uint64_t nr;
         } rec{};
         read_ring_bytes(data, ring.data_size, tail + sizeof(hdr), &rec,
                         sizeof(rec));
-        if (static_cast<pid_t>(rec.pid) == sampler->self_pid)
-          ips_out.push_back(static_cast<uintptr_t>(rec.ip));
+        if (static_cast<pid_t>(rec.pid) == sampler->self_pid) {
+          PerfSample sample;
+          sample.ip = static_cast<uintptr_t>(rec.ip);
+          const size_t avail_frames =
+              (hdr.size - sizeof(hdr) - sizeof(rec)) / sizeof(uint64_t);
+          const size_t nr =
+              rec.nr < avail_frames ? static_cast<size_t>(rec.nr) : avail_frames;
+          const size_t capped = nr < 32 ? nr : 32;
+          sample.callchain.reserve(capped);
+          uint64_t pos = tail + sizeof(hdr) + sizeof(rec);
+          for (size_t i = 0; i < capped; ++i) {
+            uint64_t frame = 0;
+            read_ring_bytes(data, ring.data_size, pos + i * sizeof(uint64_t),
+                            &frame, sizeof(frame));
+            // Skip Linux PERF_CONTEXT_* sentinel values (high bits all 1).
+            if (frame < PERF_CONTEXT_MAX)
+              sample.callchain.push_back(static_cast<uintptr_t>(frame));
+          }
+          samples_out.push_back(std::move(sample));
+        }
       }
       tail += hdr.size;
     }
@@ -142,10 +164,21 @@ void perf_sampler_drain(PerfSampler *sampler,
   }
 }
 
+void perf_sampler_drain(PerfSampler *sampler,
+                        std::vector<uintptr_t> &ips_out) noexcept {
+  std::vector<PerfSample> samples;
+  perf_sampler_drain_samples(sampler, samples);
+  ips_out.reserve(ips_out.size() + samples.size());
+  for (const auto &s : samples)
+    ips_out.push_back(s.ip);
+}
+
 #else
 
 PerfSampler *perf_sampler_create(uint64_t) noexcept { return nullptr; }
 void perf_sampler_destroy(PerfSampler *) noexcept {}
 void perf_sampler_drain(PerfSampler *, std::vector<uintptr_t> &) noexcept {}
+void perf_sampler_drain_samples(PerfSampler *,
+                                std::vector<PerfSample> &) noexcept {}
 
 #endif
