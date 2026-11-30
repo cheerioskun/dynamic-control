@@ -1,4 +1,4 @@
-.PHONY: all runtime plugin test test-plugin test-acc closed-loop bench clean
+.PHONY: all runtime plugin test test-plugin test-acc closed-loop memcached-tools bench clean
 
 # Auto-detect stock LLVM on PATH (e.g. apt / Homebrew) or fall back to local build/llvm.
 LLVM_CONFIG ?= $(shell command -v llvm-config 2>/dev/null || echo $(CURDIR)/build/llvm/bin/llvm-config)
@@ -33,6 +33,10 @@ closed-loop: plugin
 		-DDC_CLANG="$(CLANG)" -DDC_PLUGIN="$(PLUGIN)"
 	cmake --build build/closed_loop --parallel
 
+memcached-tools: plugin
+	cmake -S examples/memcached -B build/memcached -DCMAKE_BUILD_TYPE=Release
+	cmake --build build/memcached --parallel
+
 bench: plugin
 	cmake -S . -B build/bench -G Ninja -DCMAKE_BUILD_TYPE=Release \
 		-DDC_BUILD_BENCH=ON -DBUILD_TESTING=OFF \
@@ -41,4 +45,4 @@ bench: plugin
 	python3 bench/run.py
 
 clean:
-	rm -rf build/runtime build/plugin build/acc build/closed_loop build/bench build/tests
+	rm -rf build/runtime build/plugin build/acc build/closed_loop build/memcached build/bench build/tests
