@@ -1,0 +1,868 @@
+{
+  "supplement": {
+    "baseline:disabled": {
+      "coverage_mask_abvt": 0,
+      "tail": [
+        {
+          "depth": 1000,
+          "stack_bytes": 0,
+          "entry": 0,
+          "exit": 0,
+          "tail": 0
+        },
+        {
+          "depth": 10000,
+          "stack_bytes": 0,
+          "entry": 0,
+          "exit": 0,
+          "tail": 0
+        },
+        {
+          "depth": 50000,
+          "stack_bytes": 0,
+          "entry": 0,
+          "exit": 0,
+          "tail": 0
+        }
+      ],
+      "variadic": {
+        "entry": 0,
+        "exit": 0
+      },
+      "throw_normal": {
+        "entry": 0,
+        "exit": 0
+      },
+      "throw_unwind": {
+        "entry": 0,
+        "exit": 0
+      }
+    },
+    "baseline:enabled": {
+      "coverage_mask_abvt": 0,
+      "tail": [
+        {
+          "depth": 1000,
+          "stack_bytes": 0,
+          "entry": 0,
+          "exit": 0,
+          "tail": 0
+        },
+        {
+          "depth": 10000,
+          "stack_bytes": 0,
+          "entry": 0,
+          "exit": 0,
+          "tail": 0
+        },
+        {
+          "depth": 50000,
+          "stack_bytes": 0,
+          "entry": 0,
+          "exit": 0,
+          "tail": 0
+        }
+      ],
+      "variadic": {
+        "entry": 0,
+        "exit": 0
+      },
+      "throw_normal": {
+        "entry": 0,
+        "exit": 0
+      },
+      "throw_unwind": {
+        "entry": 0,
+        "exit": 0
+      }
+    },
+    "flag_adj:disabled": {
+      "coverage_mask_abvt": 12,
+      "tail": [
+        {
+          "depth": 1000,
+          "stack_bytes": 0,
+          "entry": 0,
+          "exit": 0,
+          "tail": 0
+        },
+        {
+          "depth": 10000,
+          "stack_bytes": 0,
+          "entry": 0,
+          "exit": 0,
+          "tail": 0
+        },
+        {
+          "depth": 50000,
+          "stack_bytes": 0,
+          "entry": 0,
+          "exit": 0,
+          "tail": 0
+        }
+      ],
+      "variadic": {
+        "entry": 0,
+        "exit": 0
+      },
+      "throw_normal": {
+        "entry": 0,
+        "exit": 0
+      },
+      "throw_unwind": {
+        "entry": 0,
+        "exit": 0
+      }
+    },
+    "flag_adj:enabled": {
+      "coverage_mask_abvt": 12,
+      "tail": [
+        {
+          "depth": 1000,
+          "stack_bytes": 32000,
+          "entry": 1001,
+          "exit": 1001,
+          "tail": 0
+        },
+        {
+          "depth": 10000,
+          "stack_bytes": 320000,
+          "entry": 10001,
+          "exit": 10001,
+          "tail": 0
+        },
+        {
+          "depth": 50000,
+          "stack_bytes": 1600000,
+          "entry": 50001,
+          "exit": 50001,
+          "tail": 0
+        }
+      ],
+      "variadic": {
+        "entry": 0,
+        "exit": 0
+      },
+      "throw_normal": {
+        "entry": 0,
+        "exit": 0
+      },
+      "throw_unwind": {
+        "entry": 0,
+        "exit": 0
+      }
+    },
+    "xray:disabled": {
+      "coverage_mask_abvt": 15,
+      "tail": [
+        {
+          "depth": 1000,
+          "stack_bytes": 0,
+          "entry": 0,
+          "exit": 0,
+          "tail": 0
+        },
+        {
+          "depth": 10000,
+          "stack_bytes": 0,
+          "entry": 0,
+          "exit": 0,
+          "tail": 0
+        },
+        {
+          "depth": 50000,
+          "stack_bytes": 0,
+          "entry": 0,
+          "exit": 0,
+          "tail": 0
+        }
+      ],
+      "variadic": {
+        "entry": 0,
+        "exit": 0
+      },
+      "throw_normal": {
+        "entry": 0,
+        "exit": 0
+      },
+      "throw_unwind": {
+        "entry": 0,
+        "exit": 0
+      }
+    },
+    "xray:enabled": {
+      "coverage_mask_abvt": 15,
+      "tail": [
+        {
+          "depth": 1000,
+          "stack_bytes": 0,
+          "entry": 1001,
+          "exit": 1001,
+          "tail": 0
+        },
+        {
+          "depth": 10000,
+          "stack_bytes": 0,
+          "entry": 10001,
+          "exit": 10001,
+          "tail": 0
+        },
+        {
+          "depth": 50000,
+          "stack_bytes": 0,
+          "entry": 50001,
+          "exit": 50001,
+          "tail": 0
+        }
+      ],
+      "variadic": {
+        "entry": 1,
+        "exit": 1
+      },
+      "throw_normal": {
+        "entry": 1,
+        "exit": 1
+      },
+      "throw_unwind": {
+        "entry": 1,
+        "exit": 0
+      }
+    }
+  },
+  "repeat": [
+    {
+      "block": 0,
+      "variant": "flag_far",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 13.6958
+    },
+    {
+      "block": 0,
+      "variant": "flag_far",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 75.7205
+    },
+    {
+      "block": 0,
+      "variant": "xray",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 38.7585
+    },
+    {
+      "block": 0,
+      "variant": "ptr_adj",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 11.7437
+    },
+    {
+      "block": 0,
+      "variant": "xray",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 47.1894
+    },
+    {
+      "block": 0,
+      "variant": "flag_far",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 36.2011
+    },
+    {
+      "block": 0,
+      "variant": "flag_adj",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 12.3993
+    },
+    {
+      "block": 0,
+      "variant": "ptr_adj",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 15.246
+    },
+    {
+      "block": 0,
+      "variant": "flag_adj",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 99.706
+    },
+    {
+      "block": 0,
+      "variant": "flag_adj",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 73.2009
+    },
+    {
+      "block": 0,
+      "variant": "xray",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 45.7533
+    },
+    {
+      "block": 0,
+      "variant": "ptr_adj",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 35.8378
+    },
+    {
+      "block": 0,
+      "variant": "flag_adj",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 20.8892
+    },
+    {
+      "block": 0,
+      "variant": "ptr_adj",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 106.9798
+    },
+    {
+      "block": 0,
+      "variant": "flag_far",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 30.5192
+    },
+    {
+      "block": 0,
+      "variant": "xray",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 13.0807
+    },
+    {
+      "block": 1,
+      "variant": "flag_adj",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 99.2627
+    },
+    {
+      "block": 1,
+      "variant": "flag_adj",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 12.7886
+    },
+    {
+      "block": 1,
+      "variant": "xray",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 39.4259
+    },
+    {
+      "block": 1,
+      "variant": "ptr_adj",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 105.0609
+    },
+    {
+      "block": 1,
+      "variant": "flag_adj",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 20.6789
+    },
+    {
+      "block": 1,
+      "variant": "ptr_adj",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 11.788
+    },
+    {
+      "block": 1,
+      "variant": "xray",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 49.0482
+    },
+    {
+      "block": 1,
+      "variant": "ptr_adj",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 15.5843
+    },
+    {
+      "block": 1,
+      "variant": "flag_adj",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 66.5398
+    },
+    {
+      "block": 1,
+      "variant": "flag_far",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 35.6979
+    },
+    {
+      "block": 1,
+      "variant": "flag_far",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 32.8212
+    },
+    {
+      "block": 1,
+      "variant": "ptr_adj",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 37.3967
+    },
+    {
+      "block": 1,
+      "variant": "xray",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 12.873
+    },
+    {
+      "block": 1,
+      "variant": "xray",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 34.7917
+    },
+    {
+      "block": 1,
+      "variant": "flag_far",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 76.0067
+    },
+    {
+      "block": 1,
+      "variant": "flag_far",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 13.6327
+    },
+    {
+      "block": 2,
+      "variant": "xray",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 13.0058
+    },
+    {
+      "block": 2,
+      "variant": "flag_adj",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 60.7519
+    },
+    {
+      "block": 2,
+      "variant": "flag_far",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 13.5885
+    },
+    {
+      "block": 2,
+      "variant": "xray",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 52.4279
+    },
+    {
+      "block": 2,
+      "variant": "ptr_adj",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 17.3815
+    },
+    {
+      "block": 2,
+      "variant": "flag_adj",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 97.6691
+    },
+    {
+      "block": 2,
+      "variant": "ptr_adj",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 45.0074
+    },
+    {
+      "block": 2,
+      "variant": "flag_adj",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 32.9708
+    },
+    {
+      "block": 2,
+      "variant": "ptr_adj",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 109.9129
+    },
+    {
+      "block": 2,
+      "variant": "xray",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 45.4048
+    },
+    {
+      "block": 2,
+      "variant": "ptr_adj",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 11.8602
+    },
+    {
+      "block": 2,
+      "variant": "flag_far",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 75.5031
+    },
+    {
+      "block": 2,
+      "variant": "flag_far",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 36.2692
+    },
+    {
+      "block": 2,
+      "variant": "flag_adj",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 12.4647
+    },
+    {
+      "block": 2,
+      "variant": "xray",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 51.6102
+    },
+    {
+      "block": 2,
+      "variant": "flag_far",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 30.2412
+    },
+    {
+      "block": 3,
+      "variant": "ptr_adj",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 15.4902
+    },
+    {
+      "block": 3,
+      "variant": "xray",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 12.9064
+    },
+    {
+      "block": 3,
+      "variant": "flag_far",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 74.9599
+    },
+    {
+      "block": 3,
+      "variant": "ptr_adj",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 11.9298
+    },
+    {
+      "block": 3,
+      "variant": "ptr_adj",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 110.9279
+    },
+    {
+      "block": 3,
+      "variant": "xray",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 49.4464
+    },
+    {
+      "block": 3,
+      "variant": "xray",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 47.9647
+    },
+    {
+      "block": 3,
+      "variant": "flag_far",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 32.8493
+    },
+    {
+      "block": 3,
+      "variant": "flag_adj",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 98.7928
+    },
+    {
+      "block": 3,
+      "variant": "xray",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 45.8215
+    },
+    {
+      "block": 3,
+      "variant": "flag_adj",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 12.3264
+    },
+    {
+      "block": 3,
+      "variant": "ptr_adj",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 45.0062
+    },
+    {
+      "block": 3,
+      "variant": "flag_far",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 35.9632
+    },
+    {
+      "block": 3,
+      "variant": "flag_adj",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 18.4481
+    },
+    {
+      "block": 3,
+      "variant": "flag_adj",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 64.2853
+    },
+    {
+      "block": 3,
+      "variant": "flag_far",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 13.6293
+    },
+    {
+      "block": 4,
+      "variant": "flag_adj",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 12.4155
+    },
+    {
+      "block": 4,
+      "variant": "flag_far",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 35.9336
+    },
+    {
+      "block": 4,
+      "variant": "flag_far",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 13.6238
+    },
+    {
+      "block": 4,
+      "variant": "flag_far",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 75.6722
+    },
+    {
+      "block": 4,
+      "variant": "ptr_adj",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 11.7555
+    },
+    {
+      "block": 4,
+      "variant": "ptr_adj",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 35.5402
+    },
+    {
+      "block": 4,
+      "variant": "flag_adj",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 54.4266
+    },
+    {
+      "block": 4,
+      "variant": "flag_far",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 33.0182
+    },
+    {
+      "block": 4,
+      "variant": "flag_adj",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 31.7788
+    },
+    {
+      "block": 4,
+      "variant": "ptr_adj",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 15.6153
+    },
+    {
+      "block": 4,
+      "variant": "ptr_adj",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 104.1294
+    },
+    {
+      "block": 4,
+      "variant": "xray",
+      "mode": "disabled",
+      "n": 4096,
+      "ns": 13.0543
+    },
+    {
+      "block": 4,
+      "variant": "xray",
+      "mode": "disabled",
+      "n": 8192,
+      "ns": 39.6706
+    },
+    {
+      "block": 4,
+      "variant": "flag_adj",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 94.6465
+    },
+    {
+      "block": 4,
+      "variant": "xray",
+      "mode": "enabled",
+      "n": 8192,
+      "ns": 53.5367
+    },
+    {
+      "block": 4,
+      "variant": "xray",
+      "mode": "enabled",
+      "n": 4096,
+      "ns": 34.7193
+    }
+  ],
+  "perf": {
+    "flag_far": {
+      "rc": 255,
+      "stdout": "",
+      "stderr": "Error:\nAccess to performance monitoring and observability operations is limited.\nConsider adjusting /proc/sys/kernel/perf_event_paranoid setting to open\naccess to performance monitoring and observability operations for processes\nwithout CAP_PERFMON, CAP_SYS_PTRACE or CAP_SYS_ADMIN Linux capability.\nMore information can be found at 'Perf events and tool security' document:\nhttps://www.kernel.org/doc/html/latest/admin-guide/perf-security.html\nperf_event_paranoid setting is 4:\n  -1: Allow use of (almost) all events by all users\n      Ignore mlock limit after perf_event_mlock_kb without CAP_IPC_LOCK\n>= 0: Disallow raw and ftrace function tracepoint access\n>= 1: Disallow CPU event access\n>= 2: Disallow kernel profiling\nTo make the adjusted perf_event_paranoid setting permanent preserve it\nin /etc/sysctl.conf (e.g. kernel.perf_event_paranoid = <setting>)\n"
+    },
+    "flag_adj": {
+      "rc": 255,
+      "stdout": "",
+      "stderr": "Error:\nAccess to performance monitoring and observability operations is limited.\nConsider adjusting /proc/sys/kernel/perf_event_paranoid setting to open\naccess to performance monitoring and observability operations for processes\nwithout CAP_PERFMON, CAP_SYS_PTRACE or CAP_SYS_ADMIN Linux capability.\nMore information can be found at 'Perf events and tool security' document:\nhttps://www.kernel.org/doc/html/latest/admin-guide/perf-security.html\nperf_event_paranoid setting is 4:\n  -1: Allow use of (almost) all events by all users\n      Ignore mlock limit after perf_event_mlock_kb without CAP_IPC_LOCK\n>= 0: Disallow raw and ftrace function tracepoint access\n>= 1: Disallow CPU event access\n>= 2: Disallow kernel profiling\nTo make the adjusted perf_event_paranoid setting permanent preserve it\nin /etc/sysctl.conf (e.g. kernel.perf_event_paranoid = <setting>)\n"
+    },
+    "xray": {
+      "rc": 255,
+      "stdout": "",
+      "stderr": "Error:\nAccess to performance monitoring and observability operations is limited.\nConsider adjusting /proc/sys/kernel/perf_event_paranoid setting to open\naccess to performance monitoring and observability operations for processes\nwithout CAP_PERFMON, CAP_SYS_PTRACE or CAP_SYS_ADMIN Linux capability.\nMore information can be found at 'Perf events and tool security' document:\nhttps://www.kernel.org/doc/html/latest/admin-guide/perf-security.html\nperf_event_paranoid setting is 4:\n  -1: Allow use of (almost) all events by all users\n      Ignore mlock limit after perf_event_mlock_kb without CAP_IPC_LOCK\n>= 0: Disallow raw and ftrace function tracepoint access\n>= 1: Disallow CPU event access\n>= 2: Disallow kernel profiling\nTo make the adjusted perf_event_paranoid setting permanent preserve it\nin /etc/sysctl.conf (e.g. kernel.perf_event_paranoid = <setting>)\n"
+    }
+  },
+  "binary_sha256": {
+    "flag_adj": "09bc64cc2e5c49aa6fc042da06309700aa156dcba47d80941db31e3cb32d2dd1",
+    "xray": "ea1f2c8534d7021e7f3ff3a66873f75570296397449fbd4a4589a5606dd7bf63",
+    "baseline": "dadc0b039553d631912df08debbeb1122410a510a333db649a8577fabeefb79f"
+  },
+  "aslr_probe": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"1\": [4.4199]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n"
+  },
+  "fixed_aslr": [
+    {
+      "block": 0,
+      "variant": "flag_far",
+      "ns": 74.1217
+    },
+    {
+      "block": 0,
+      "variant": "flag_adj",
+      "ns": 98.7292
+    },
+    {
+      "block": 0,
+      "variant": "xray",
+      "ns": 51.9985
+    },
+    {
+      "block": 1,
+      "variant": "flag_far",
+      "ns": 75.8444
+    },
+    {
+      "block": 1,
+      "variant": "flag_adj",
+      "ns": 98.7188
+    },
+    {
+      "block": 1,
+      "variant": "xray",
+      "ns": 44.8043
+    },
+    {
+      "block": 2,
+      "variant": "flag_far",
+      "ns": 75.7453
+    },
+    {
+      "block": 2,
+      "variant": "flag_adj",
+      "ns": 98.8608
+    },
+    {
+      "block": 2,
+      "variant": "xray",
+      "ns": 46.2741
+    }
+  ]
+}

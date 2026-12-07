@@ -1,0 +1,1 @@
+Runtime ctest, compiler O0/O2/default/COMDAT, ThinLTO: passed during build

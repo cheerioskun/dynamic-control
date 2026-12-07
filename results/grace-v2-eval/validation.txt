@@ -1,0 +1,10 @@
+Native binary hashes match local binaries.
+637 main samples: 91 cells x 7 blocks.
+80 targeted repeat samples: 16 cells x 5 blocks.
+All native executable fixture return codes: zero.
+ABI enabled counts: 88,800,000 entry and exit events per enabled run.
+Supplement return checks and catch assertion: passed.
+Runtime ctest, compiler O0/O2/default/COMDAT and ThinLTO checks: passed in build environment.
+HTML: interactive 7-series switch and log/linear scales checked in browser; no console errors; no page overflow at observed 671px viewport.
+All local report links resolve.
+Complete bundle SHA256SUMS verified for 120 files.

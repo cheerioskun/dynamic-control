@@ -1,0 +1,50 @@
+{
+  "ptr_far": {
+    "body_gap_min": 131072,
+    "body_gap_max": 982812,
+    "body_gap_median": 556940.0,
+    "entry0": 1579416,
+    "body0": 1710488,
+    "guard0": 1710544
+  },
+  "ptr_adj": {
+    "body_gap_min": 16,
+    "body_gap_max": 16,
+    "body_gap_median": 16.0,
+    "entry0": 2103704,
+    "body0": 2103720,
+    "guard0": 1578944
+  },
+  "flag_far": {
+    "body_gap_min": 196608,
+    "body_gap_max": 982820,
+    "body_gap_median": 589712.0,
+    "entry0": 1382808,
+    "body0": 1579416,
+    "guard0": 1579472
+  },
+  "flag_adj": {
+    "body_gap_min": 24,
+    "body_gap_max": 24,
+    "body_gap_median": 24.0,
+    "entry0": 1907096,
+    "body0": 1907120,
+    "guard0": 1382336
+  },
+  "inline": {
+    "body_gap_min": 622468,
+    "body_gap_max": 982872,
+    "body_gap_median": 802670.0,
+    "entry0": 1382808,
+    "body0": 2005276,
+    "guard0": 2005332
+  },
+  "xray": {
+    "body_gap_min": null,
+    "body_gap_max": null,
+    "body_gap_median": null,
+    "entry0": 337636,
+    "body0": null,
+    "guard0": null
+  }
+}

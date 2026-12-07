@@ -1,4 +1,4 @@
-.PHONY: all runtime plugin test test-plugin test-acc closed-loop bench clean
+.PHONY: all runtime plugin test test-plugin test-acc clean
 
 # Auto-detect stock LLVM on PATH (e.g. apt / Homebrew) or fall back to local build/llvm.
 LLVM_CONFIG ?= $(shell command -v llvm-config 2>/dev/null || echo $(CURDIR)/build/llvm/bin/llvm-config)
@@ -28,17 +28,5 @@ test-acc:
 	cmake --build build/acc --parallel
 	ctest --test-dir build/acc --output-on-failure
 
-closed-loop: plugin
-	cmake -S examples/closed_loop -B build/closed_loop -DCMAKE_BUILD_TYPE=Release \
-		-DDC_CLANG="$(CLANG)" -DDC_PLUGIN="$(PLUGIN)"
-	cmake --build build/closed_loop --parallel
-
-bench: plugin
-	cmake -S . -B build/bench -G Ninja -DCMAKE_BUILD_TYPE=Release \
-		-DDC_BUILD_BENCH=ON -DBUILD_TESTING=OFF \
-		-DDC_CLANG="$(CLANG)" -DDC_PLUGIN="$(PLUGIN)"
-	cmake --build build/bench --parallel
-	python3 bench/run.py
-
 clean:
-	rm -rf build/runtime build/plugin build/acc build/closed_loop build/bench build/tests
+	rm -rf build/runtime build/plugin build/acc build/tests

@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 220" width="700" height="220" role="img" aria-label="dynamic-control v2 architecture">
+  <style>
+    :root {
+      --bg: #ffffff;
+      --frame-border: #e5e7eb;
+      --card: #f8fafc;
+      --fg: #111827;
+      --muted: #4b5563;
+      --blue: #2563eb;
+      --amber: #d97706;
+      --amber-bg: #fffbeb;
+      --green: #16a34a;
+      --green-bg: #f0fdf4;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --frame-border: #30363d;
+        --card: #161b22;
+        --fg: #e6edf3;
+        --muted: #8b949e;
+        --blue: #58a6ff;
+        --amber: #d29922;
+        --amber-bg: #271f0e;
+        --green: #3fb950;
+        --green-bg: #0f2417;
+      }
+    }
+    text {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+    text.mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+  </style>
+
+  <defs>
+    <marker id="arr-fg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--fg)" />
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--blue)" />
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--amber)" />
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--green)" />
+    </marker>
+  </defs>
+
+  <!-- Subtle canvas background for clean contrast in both light and dark themes -->
+  <rect x="0.5" y="0.5" width="699" height="219" rx="12" fill="var(--bg)" stroke="var(--frame-border)" stroke-width="1" />
+
+  <!-- Caller entry arrow -->
+  <path d="M 18 54 L 98 54" fill="none" stroke="var(--fg)" stroke-width="1.75" marker-end="url(#arr-fg)" />
+  <text x="56" y="45" text-anchor="middle" font-size="12" fill="var(--muted)">call</text>
+
+  <!-- Top-left: foo dispatcher -->
+  <rect x="102" y="24" width="182" height="60" rx="10" fill="var(--card)" stroke="var(--blue)" stroke-width="1.6" />
+  <text x="193" y="49" text-anchor="middle" font-size="14" font-weight="600" class="mono" fill="var(--fg)">foo</text>
+  <text x="193" y="69" text-anchor="middle" font-size="12" fill="var(--muted)">checks 1B atomic flag</text>
+
+  <!-- Top-right: foo.dc_body -->
+  <rect x="478" y="24" width="204" height="60" rx="10" fill="var(--card)" stroke="var(--blue)" stroke-width="1.6" />
+  <text x="580" y="49" text-anchor="middle" font-size="14" font-weight="600" class="mono" fill="var(--fg)">foo.dc_body</text>
+  <text x="580" y="69" text-anchor="middle" font-size="12" fill="var(--muted)">original function (hot .text)</text>
+
+  <!-- Bottom-left: Runtime toggle -->
+  <rect x="102" y="142" width="182" height="60" rx="10" fill="var(--green-bg)" stroke="var(--green)" stroke-width="1.5" />
+  <text x="193" y="167" text-anchor="middle" font-size="13" font-weight="600" class="mono" fill="var(--green)">dc_enable / disable</text>
+  <text x="193" y="187" text-anchor="middle" font-size="12" fill="var(--muted)">runtime · no code patching</text>
+
+  <!-- Bottom-right: foo.dc_guard -->
+  <rect x="478" y="142" width="204" height="60" rx="10" fill="var(--amber-bg)" stroke="var(--amber)" stroke-width="1.5" />
+  <text x="580" y="167" text-anchor="middle" font-size="14" font-weight="600" class="mono" fill="var(--fg)">foo.dc_guard</text>
+  <text x="580" y="187" text-anchor="middle" font-size="12" class="mono" fill="var(--muted)">enter → body → exit</text>
+
+  <!-- Fast path: foo -> foo.dc_body (shifted cleanly above elbow) -->
+  <path d="M 284 46 L 473 46" fill="none" stroke="var(--blue)" stroke-width="2" marker-end="url(#arr-blue)" />
+  <text x="394" y="37" text-anchor="middle" font-size="12" font-weight="600" fill="var(--blue)">0 · musttail</text>
+  <text x="394" y="62" text-anchor="middle" font-size="12" fill="var(--muted)">adjacent in .text</text>
+
+  <!-- Guarded path: foo -> foo.dc_guard (exits lower, bends left of text) -->
+  <path d="M 284 74 L 314 74 Q 326 74 326 86 L 326 160 Q 326 172 338 172 L 473 172"
+        fill="none" stroke="var(--amber)" stroke-width="1.8" marker-end="url(#arr-amber)" />
+  <text x="400" y="163" text-anchor="middle" font-size="12" font-weight="600" fill="var(--amber)">1 · musttail</text>
+  <text x="400" y="189" text-anchor="middle" font-size="12" fill="var(--muted)">.text.unlikely</text>
+
+  <!-- Guard calls body: foo.dc_guard -> foo.dc_body -->
+  <path d="M 580 142 L 580 89" fill="none" stroke="var(--amber)" stroke-width="1.8" marker-end="url(#arr-amber)" />
+  <text x="592" y="118" font-size="12" fill="var(--amber)">calls</text>
+
+  <!-- Control plane writes flag + hooks: runtime -> foo -->
+  <path d="M 193 142 L 193 89" fill="none" stroke="var(--green)" stroke-width="1.75" stroke-dasharray="4 3" marker-end="url(#arr-green)" />
+  <text x="204" y="118" font-size="12" fill="var(--green)">flips flag + hooks</text>
+</svg>

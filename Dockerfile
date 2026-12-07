@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /opt/dynamic-control
 COPY . .
 
-RUN make test test-plugin test-acc bench
+RUN make test test-plugin test-acc
 CMD ["/bin/bash"]
 
 # Optional x86-64 image; the named context keeps the host recipe in its own repo.

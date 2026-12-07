@@ -1,5 +1,8 @@
 # Netbench on Shenango
 
+> **Provenance note:** Run on the earlier in-tree patched Clang 23.1.6 / v1
+> pointer-dispatch prototype. Summary throughput table: [parity-throughput.csv](parity-throughput.csv).
+
 We wanted to know whether our LLVM extension could replace hardcoded
 instrumentation in a real application:
 

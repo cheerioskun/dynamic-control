@@ -1,0 +1,197 @@
+{
+  "baseline:disabled:256": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"256\": [11.0310]\n  }\n}\n",
+    "stderr": "82101388,,cycles,13239520,52.48,,\n52590844,,instructions,17232214,68.30,0.64,insn per cycle\n8098509,,branches,17229113,68.29,,\n2038742,,branch-misses,17236694,68.32,25.17,of all branches\n51481,,L1-icache-load-misses,17250648,68.38,,\n228949,,L1-dcache-load-misses,19981976,79.20,,\n33,,iTLB-load-misses,15978429,63.33,,\n"
+  },
+  "baseline:disabled:4096": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"4096\": [16.8087]\n  }\n}\n",
+    "stderr": "122919465,,cycles,17590872,47.04,,\n53178354,,instructions,25589876,68.43,0.43,insn per cycle\n8014259,,branches,29419972,78.67,,\n2037327,,branch-misses,29420358,78.67,25.42,of all branches\n3250352,,L1-icache-load-misses,29397084,78.61,,\n531814,,L1-dcache-load-misses,27781002,74.29,,\n182,,iTLB-load-misses,15975176,42.72,,\n"
+  },
+  "baseline:disabled:8192": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"8192\": [24.0641]\n  }\n}\n",
+    "stderr": "174084963,,cycles,28399310,54.20,,\n53547786,,instructions,36398447,69.46,0.31,insn per cycle\n8254025,,branches,36408701,69.48,,\n1998419,,branch-misses,36410139,69.49,24.21,of all branches\n4621523,,L1-icache-load-misses,38879573,74.20,,\n1342722,,L1-dcache-load-misses,39989547,76.32,,\n3244,,iTLB-load-misses,29510722,56.32,,\n"
+  },
+  "ptr_far:disabled:256": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"256\": [12.0534]\n  }\n}\n",
+    "stderr": "92326078,,cycles,16001317,57.23,,\n58357692,,instructions,19962523,71.40,0.63,insn per cycle\n10476742,,branches,20006404,71.55,,\n2095938,,branch-misses,20006428,71.55,20.01,of all branches\n354998,,L1-icache-load-misses,19978527,71.45,,\n313483,,L1-dcache-load-misses,19913033,71.22,,\n242,,iTLB-load-misses,15935847,56.99,,\n"
+  },
+  "ptr_far:disabled:4096": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"4096\": [35.1328]\n  }\n}\n",
+    "stderr": "249372184,,cycles,40574929,52.99,,\n59773527,,instructions,52574100,68.66,0.24,insn per cycle\n10754954,,branches,52598969,68.69,,\n3138126,,branch-misses,55553326,72.55,29.18,of all branches\n8367752,,L1-icache-load-misses,59528585,77.74,,\n2598680,,L1-dcache-load-misses,57021091,74.46,,\n2045,,iTLB-load-misses,41021792,53.57,,\n"
+  },
+  "ptr_far:disabled:8192": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"8192\": [49.3727]\n  }\n}\n",
+    "stderr": "355051409,,cycles,58096523,54.75,,\n60182209,,instructions,74095804,69.83,0.17,insn per cycle\n10844996,,branches,74112839,69.85,,\n3607458,,branch-misses,74572500,70.28,33.26,of all branches\n11483620,,L1-icache-load-misses,78554734,74.04,,\n3840802,,L1-dcache-load-misses,79539757,74.96,,\n1999,,iTLB-load-misses,59541207,56.12,,\n"
+  },
+  "ptr_far:enabled:256": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"256\": [21.9030]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n162710652,,cycles,25958325,52.04,,\n155873342,,instructions,33917474,68.00,0.96,insn per cycle\n40485798,,branches,33881291,67.93,,\n2194885,,branch-misses,33879793,67.92,5.42,of all branches\n873296,,L1-icache-load-misses,36942175,74.06,,\n396521,,L1-dcache-load-misses,39921834,80.04,,\n556,,iTLB-load-misses,28936486,58.01,,\n"
+  },
+  "ptr_far:enabled:4096": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"4096\": [77.9818]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n560368691,,cycles,95431589,56.99,,\n158781005,,instructions,119431375,71.33,0.28,insn per cycle\n41467495,,branches,119465003,71.35,,\n3937569,,branch-misses,119479621,71.35,9.50,of all branches\n13988907,,L1-icache-load-misses,119445560,71.33,,\n8030549,,L1-dcache-load-misses,119977922,71.65,,\n751,,iTLB-load-misses,95978569,57.32,,\n"
+  },
+  "ptr_far:enabled:8192": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"8192\": [94.1092]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n676742384,,cycles,114233594,56.78,,\n159042727,,instructions,145176663,72.16,0.24,insn per cycle\n41586152,,branches,145186011,72.17,,\n4129978,,branch-misses,145186987,72.17,9.93,of all branches\n15946522,,L1-icache-load-misses,145176220,72.16,,\n9392633,,L1-dcache-load-misses,142931935,71.05,,\n1720,,iTLB-load-misses,111990285,55.67,,\n"
+  },
+  "ptr_adj:disabled:256": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"256\": [11.7276]\n  }\n}\n",
+    "stderr": "89316695,,cycles,14998764,55.57,,\n58360762,,instructions,18992393,70.37,0.65,insn per cycle\n10502103,,branches,18989655,70.36,,\n2101303,,branch-misses,18999719,70.40,20.01,of all branches\n63141,,L1-icache-load-misses,18999796,70.40,,\n305164,,L1-dcache-load-misses,19981195,74.03,,\n54,,iTLB-load-misses,15990227,59.25,,\n"
+  },
+  "ptr_adj:disabled:4096": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"4096\": [25.8333]\n  }\n}\n",
+    "stderr": "185559985,,cycles,33036143,57.97,,\n58923786,,instructions,41036047,72.01,0.32,insn per cycle\n10700913,,branches,41033089,72.00,,\n3187695,,branch-misses,41024145,71.99,29.79,of all branches\n4572162,,L1-icache-load-misses,40989049,71.93,,\n2600784,,L1-dcache-load-misses,39916164,70.04,,\n445,,iTLB-load-misses,31954314,56.07,,\n"
+  },
+  "ptr_adj:disabled:8192": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"8192\": [34.4848]\n  }\n}\n",
+    "stderr": "248004282,,cycles,38897697,51.94,,\n59949111,,instructions,50896545,67.96,0.24,insn per cycle\n10751275,,branches,50958551,68.04,,\n3501311,,branch-misses,54958405,73.38,32.57,of all branches\n6258944,,L1-icache-load-misses,58896449,78.64,,\n3566114,,L1-dcache-load-misses,55936338,74.69,,\n1573,,iTLB-load-misses,39937440,53.32,,\n"
+  },
+  "ptr_adj:enabled:256": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"256\": [22.2075]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n165706825,,cycles,26712626,52.69,,\n155413935,,instructions,34713557,68.47,0.94,insn per cycle\n40514193,,branches,34712425,68.46,,\n2335181,,branch-misses,34702873,68.44,5.76,of all branches\n685729,,L1-icache-load-misses,37761424,74.48,,\n349050,,L1-dcache-load-misses,39989527,78.87,,\n679,,iTLB-load-misses,28931177,57.06,,\n"
+  },
+  "ptr_adj:enabled:4096": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"4096\": [66.1588]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n480381984,,cycles,81588783,57.13,,\n158269751,,instructions,102809633,71.99,0.33,insn per cycle\n41359496,,branches,102818041,72.00,,\n3411754,,branch-misses,102818843,72.00,8.25,of all branches\n10445539,,L1-icache-load-misses,102809466,71.99,,\n7498827,,L1-dcache-load-misses,101209510,70.87,,\n3395,,iTLB-load-misses,79989629,56.01,,\n"
+  },
+  "ptr_adj:enabled:8192": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"8192\": [78.3915]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n564017047,,cycles,96147509,57.18,,\n158720927,,instructions,120139141,71.45,0.28,insn per cycle\n41582948,,branches,120148004,71.46,,\n3549631,,branch-misses,120149120,71.46,8.54,of all branches\n11940162,,L1-icache-load-misses,120147941,71.46,,\n8278284,,L1-dcache-load-misses,119981557,71.36,,\n2624,,iTLB-load-misses,95982241,57.09,,\n"
+  },
+  "flag_far:disabled:256": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"256\": [12.8520]\n  }\n}\n",
+    "stderr": "98930048,,cycles,16218573,54.26,,\n62604479,,instructions,21891231,73.24,0.63,insn per cycle\n12403563,,branches,21933859,73.39,,\n2036613,,branch-misses,21933352,73.39,16.42,of all branches\n772673,,L1-icache-load-misses,21905735,73.29,,\n318043,,L1-dcache-load-misses,21623531,72.35,,\n65,,iTLB-load-misses,15935862,53.32,,\n"
+  },
+  "flag_far:disabled:4096": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"4096\": [34.8008]\n  }\n}\n",
+    "stderr": "250826729,,cycles,39702003,52.47,,\n63985572,,instructions,51663160,68.28,0.26,insn per cycle\n12899606,,branches,51661393,68.28,,\n2092516,,branch-misses,52823165,69.81,16.22,of all branches\n9506885,,L1-icache-load-misses,56824148,75.10,,\n941515,,L1-dcache-load-misses,58799440,77.71,,\n4173,,iTLB-load-misses,42839067,56.62,,\n"
+  },
+  "flag_far:disabled:8192": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"8192\": [46.1121]\n  }\n}\n",
+    "stderr": "331819668,,cycles,51160379,51.60,,\n64580072,,instructions,67154585,67.73,0.19,insn per cycle\n12855896,,branches,68165341,68.75,,\n2097275,,branch-misses,72174766,72.79,16.31,of all branches\n12537471,,L1-icache-load-misses,75164751,75.81,,\n1690673,,L1-dcache-load-misses,74972489,75.61,,\n5147,,iTLB-load-misses,54977542,55.45,,\n"
+  },
+  "flag_far:enabled:256": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"256\": [21.7957]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n163739439,,cycles,26568536,52.60,,\n163621867,,instructions,34548779,68.40,1.00,insn per cycle\n41651170,,branches,34508731,68.32,,\n2083819,,branch-misses,34507479,68.32,5.00,of all branches\n1940951,,L1-icache-load-misses,37377302,74.00,,\n392147,,L1-dcache-load-misses,39940301,79.08,,\n1217,,iTLB-load-misses,29130283,57.67,,\n"
+  },
+  "flag_far:enabled:4096": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"4096\": [70.8384]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n512049400,,cycles,81504756,53.15,,\n166437331,,instructions,105493072,68.79,0.33,insn per cycle\n42503676,,branches,109490630,71.40,,\n2187245,,branch-misses,113356735,73.92,5.15,of all branches\n14739834,,L1-icache-load-misses,113358502,73.92,,\n6349500,,L1-dcache-load-misses,111834323,72.93,,\n6220,,iTLB-load-misses,83846682,54.68,,\n"
+  },
+  "flag_far:enabled:8192": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"8192\": [83.9986]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n608660316,,cycles,97122141,53.64,,\n167458894,,instructions,125077525,69.07,0.28,insn per cycle\n42521793,,branches,128121924,70.76,,\n2191463,,branch-misses,132130911,72.97,5.15,of all branches\n16595988,,L1-icache-load-misses,133085943,73.50,,\n6868866,,L1-dcache-load-misses,132898492,73.39,,\n5892,,iTLB-load-misses,100943677,55.75,,\n"
+  },
+  "flag_adj:disabled:256": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"256\": [11.9768]\n  }\n}\n",
+    "stderr": "91833933,,cycles,16006004,57.32,,\n61785192,,instructions,19968361,71.51,0.67,insn per cycle\n12393104,,branches,19925819,71.35,,\n2024027,,branch-misses,19964954,71.49,16.33,of all branches\n65673,,L1-icache-load-misses,19965876,71.50,,\n311745,,L1-dcache-load-misses,19879882,71.19,,\n71,,iTLB-load-misses,15959145,57.15,,\n"
+  },
+  "flag_adj:disabled:4096": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"4096\": [24.0272]\n  }\n}\n",
+    "stderr": "174910512,,cycles,28968457,54.69,,\n63327324,,instructions,36967795,69.79,0.36,insn per cycle\n12710711,,branches,36976621,69.81,,\n2043041,,branch-misses,36977776,69.81,16.07,of all branches\n5351239,,L1-icache-load-misses,39582205,74.73,,\n841826,,L1-dcache-load-misses,39990649,75.50,,\n647,,iTLB-load-misses,29378056,55.46,,\n"
+  },
+  "flag_adj:disabled:8192": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"8192\": [31.9529]\n  }\n}\n",
+    "stderr": "229037787,,cycles,33463018,48.18,,\n64527188,,instructions,45457282,65.45,0.28,insn per cycle\n12765516,,branches,48624317,70.01,,\n2075976,,branch-misses,52649610,75.80,16.26,of all branches\n6749325,,L1-icache-load-misses,53482449,77.00,,\n1648034,,L1-dcache-load-misses,52800836,76.02,,\n5415,,iTLB-load-misses,36806698,52.99,,\n"
+  },
+  "flag_adj:enabled:256": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"256\": [22.3203]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n169115889,,cycles,27699033,53.69,,\n163691572,,instructions,35633980,69.07,0.97,insn per cycle\n41691356,,branches,35594991,68.99,,\n2091553,,branch-misses,35630979,69.06,5.02,of all branches\n1474814,,L1-icache-load-misses,36642775,71.02,,\n496328,,L1-dcache-load-misses,39857444,77.25,,\n1106,,iTLB-load-misses,30949690,59.99,,\n"
+  },
+  "flag_adj:enabled:4096": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"4096\": [63.1958]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n462345171,,cycles,77807066,56.46,,\n167290084,,instructions,97806050,70.97,0.36,insn per cycle\n42812783,,branches,97815719,70.98,,\n2180583,,branch-misses,97817447,70.98,5.09,of all branches\n10541798,,L1-icache-load-misses,99712747,72.36,,\n6223207,,L1-dcache-load-misses,99988519,72.56,,\n4163,,iTLB-load-misses,78084566,56.66,,\n"
+  },
+  "flag_adj:enabled:8192": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"8192\": [74.5895]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n541332302,,cycles,89414286,55.39,,\n167588193,,instructions,113413011,70.26,0.31,insn per cycle\n42951035,,branches,113421736,70.27,,\n2192317,,branch-misses,113424478,70.27,5.10,of all branches\n12127580,,L1-icache-load-misses,117258205,72.64,,\n6810544,,L1-dcache-load-misses,119986962,74.34,,\n11459,,iTLB-load-misses,92145785,57.09,,\n"
+  },
+  "inline:disabled:256": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"256\": [11.2136]\n  }\n}\n",
+    "stderr": "85408669,,cycles,14396108,54.74,,\n59763485,,instructions,18344979,69.76,0.70,insn per cycle\n10374374,,branches,18342869,69.75,,\n2019596,,branch-misses,18313472,69.64,19.47,of all branches\n55445,,L1-icache-load-misses,18313062,69.64,,\n292796,,L1-dcache-load-misses,19885678,75.62,,\n23,,iTLB-load-misses,15939327,60.61,,\n"
+  },
+  "inline:disabled:4096": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"4096\": [18.9999]\n  }\n}\n",
+    "stderr": "138395769,,cycles,18290659,43.29,,\n62777233,,instructions,26250908,62.13,0.45,insn per cycle\n10702733,,branches,28901497,68.41,,\n2018154,,branch-misses,32925705,77.93,18.86,of all branches\n3468810,,L1-icache-load-misses,34273972,81.12,,\n929797,,L1-dcache-load-misses,33283820,78.78,,\n707,,iTLB-load-misses,21324715,50.47,,\n"
+  },
+  "inline:disabled:8192": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"8192\": [25.4844]\n  }\n}\n",
+    "stderr": "187409128,,cycles,31721439,56.93,,\n61057804,,instructions,39721500,71.29,0.33,insn per cycle\n10623647,,branches,39729734,71.30,,\n1993629,,branch-misses,39730855,71.30,18.77,of all branches\n4851662,,L1-icache-load-misses,39722529,71.29,,\n1607775,,L1-dcache-load-misses,39991378,71.77,,\n268,,iTLB-load-misses,31991409,57.41,,\n"
+  },
+  "inline:enabled:256": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"256\": [22.1670]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n167679688,,cycles,25987508,52.01,,\n159158863,,instructions,33968709,67.99,0.95,insn per cycle\n40558604,,branches,33966164,67.98,,\n2108183,,branch-misses,33973862,68.00,5.20,of all branches\n3644004,,L1-icache-load-misses,36859325,73.77,,\n323472,,L1-dcache-load-misses,39968516,79.99,,\n1078,,iTLB-load-misses,29104397,58.25,,\n"
+  },
+  "inline:enabled:4096": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"4096\": [75.5727]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n546413257,,cycles,90292539,55.64,,\n160821085,,instructions,114291518,70.42,0.29,insn per cycle\n41451086,,branches,114301196,70.43,,\n2188271,,branch-misses,115059156,70.90,5.28,of all branches\n15433811,,L1-icache-load-misses,119048541,73.35,,\n6152870,,L1-dcache-load-misses,119232775,73.47,,\n5631,,iTLB-load-misses,91234733,56.22,,\n"
+  },
+  "inline:enabled:8192": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"8192\": [88.6327]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n634516667,,cycles,106217688,55.86,,\n161472897,,instructions,134175510,70.57,0.25,insn per cycle\n41555744,,branches,134156856,70.56,,\n2191821,,branch-misses,134208352,70.58,5.27,of all branches\n16532004,,L1-icache-load-misses,136927797,72.01,,\n6738860,,L1-dcache-load-misses,139851634,73.55,,\n3343,,iTLB-load-misses,109193021,57.43,,\n"
+  },
+  "xray:disabled:256": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"256\": [11.8985]\n  }\n}\n",
+    "stderr": "90105951,,cycles,16091672,57.37,,\n60177893,,instructions,20052997,71.49,0.67,insn per cycle\n11079224,,branches,20049961,71.48,,\n2020750,,branch-misses,20073217,71.56,18.24,of all branches\n56268,,L1-icache-load-misses,20074393,71.57,,\n262628,,L1-dcache-load-misses,19934485,71.07,,\n59,,iTLB-load-misses,15975020,56.95,,\n"
+  },
+  "xray:disabled:4096": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"4096\": [22.0217]\n  }\n}\n",
+    "stderr": "162048222,,cycles,24985434,50.98,,\n62530350,,instructions,32984543,67.30,0.39,insn per cycle\n11494640,,branches,33036290,67.40,,\n2086159,,branch-misses,35572060,72.58,18.15,of all branches\n4212447,,L1-icache-load-misses,39520276,80.63,,\n474917,,L1-dcache-load-misses,37467680,76.45,,\n2444,,iTLB-load-misses,25468608,51.96,,\n"
+  },
+  "xray:disabled:8192": {
+    "rc": 0,
+    "stdout": "{\n  \"disabled\": {\n    \"8192\": [29.9725]\n  }\n}\n",
+    "stderr": "219007692,,cycles,35640339,54.00,,\n61521113,,instructions,47639855,72.19,0.28,insn per cycle\n11245497,,branches,50020403,75.79,,\n2090819,,branch-misses,50021543,75.79,18.59,of all branches\n5922300,,L1-icache-load-misses,49972302,75.72,,\n1357485,,L1-dcache-load-misses,46330926,70.20,,\n3064,,iTLB-load-misses,32000103,48.49,,\n"
+  },
+  "xray:enabled:256": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"256\": [31.9650]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n236240926,,cycles,34420372,48.89,,\n257618733,,instructions,46402826,65.91,1.09,insn per cycle\n28287707,,branches,49536113,70.36,,\n2122633,,branch-misses,53543772,76.06,7.50,of all branches\n56209,,L1-icache-load-misses,54409000,77.29,,\n287575,,L1-dcache-load-misses,52834528,75.05,,\n676,,iTLB-load-misses,36853559,52.35,,\n"
+  },
+  "xray:enabled:4096": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"4096\": [46.3948]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n342211994,,cycles,54308131,53.11,,\n261112679,,instructions,70266365,68.72,0.76,insn per cycle\n28541991,,branches,70302504,68.75,,\n2165375,,branch-misses,72435117,70.84,7.59,of all branches\n5893760,,L1-icache-load-misses,76409637,74.72,,\n741342,,L1-dcache-load-misses,77771000,76.05,,\n2041,,iTLB-load-misses,57802107,56.53,,\n"
+  },
+  "xray:enabled:8192": {
+    "rc": 0,
+    "stdout": "{\n  \"enabled\": {\n    \"8192\": [50.8063]\n  }\n}\n",
+    "stderr": "hooks 2100000 2100000\n367149020,,cycles,62536170,56.58,,\n259238290,,instructions,78534851,71.05,0.71,insn per cycle\n28420265,,branches,78543603,71.06,,\n2147836,,branch-misses,78544065,71.06,7.56,of all branches\n7172611,,L1-icache-load-misses,79667088,72.07,,\n1396821,,L1-dcache-load-misses,79989115,72.37,,\n1471,,iTLB-load-misses,62858659,56.87,,\n"
+  }
+}

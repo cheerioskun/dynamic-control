@@ -1,0 +1,72 @@
+{
+  "baseline": {
+    "text_bytes": 495976,
+    "text_unlikely_bytes": 0,
+    "data_bytes": 65560,
+    "bss_bytes": 32,
+    "rela_dyn_bytes": 197016,
+    "xray_map_bytes": 0,
+    "reloc_count": 8231,
+    "stripped_bytes": 1001864
+  },
+  "ptr_far": {
+    "text_bytes": 1160877,
+    "text_unlikely_bytes": 0,
+    "data_bytes": 131120,
+    "bss_bytes": 65704,
+    "rela_dyn_bytes": 1573800,
+    "xray_map_bytes": 0,
+    "reloc_count": 65611,
+    "stripped_bytes": 3586648
+  },
+  "ptr_adj": {
+    "text_bytes": 1160877,
+    "text_unlikely_bytes": 0,
+    "data_bytes": 131120,
+    "bss_bytes": 65704,
+    "rela_dyn_bytes": 1573800,
+    "xray_map_bytes": 0,
+    "reloc_count": 65611,
+    "stripped_bytes": 3586648
+  },
+  "flag_far": {
+    "text_bytes": 1292859,
+    "text_unlikely_bytes": 0,
+    "data_bytes": 65584,
+    "bss_bytes": 131240,
+    "rela_dyn_bytes": 1377192,
+    "xray_map_bytes": 0,
+    "reloc_count": 57419,
+    "stripped_bytes": 3459672
+  },
+  "flag_adj": {
+    "text_bytes": 1292859,
+    "text_unlikely_bytes": 0,
+    "data_bytes": 65584,
+    "bss_bytes": 131240,
+    "rela_dyn_bytes": 1377192,
+    "xray_map_bytes": 0,
+    "reloc_count": 57419,
+    "stripped_bytes": 3459672
+  },
+  "inline": {
+    "text_bytes": 1586861,
+    "text_unlikely_bytes": 0,
+    "data_bytes": 65584,
+    "bss_bytes": 131240,
+    "rela_dyn_bytes": 1377192,
+    "xray_map_bytes": 0,
+    "reloc_count": 57419,
+    "stripped_bytes": 3750488
+  },
+  "xray": {
+    "text_bytes": 795218,
+    "text_unlikely_bytes": 0,
+    "data_bytes": 76024,
+    "bss_bytes": 593808,
+    "rela_dyn_bytes": 199152,
+    "xray_map_bytes": 524288,
+    "reloc_count": 8365,
+    "stripped_bytes": 2036984
+  }
+}

@@ -1,0 +1,17 @@
+machine,threads,variant,throughput_rps
+Bare-Metal AMD EPYC (amd134),2,Hardcoded msem,22237
+Bare-Metal AMD EPYC (amd134),2,Generated DC hooks,22247
+Bare-Metal AMD EPYC (amd134),4,Hardcoded msem,23189
+Bare-Metal AMD EPYC (amd134),4,Generated DC hooks,23154
+Bare-Metal AMD EPYC (amd134),8,Hardcoded msem,46543
+Bare-Metal AMD EPYC (amd134),8,Generated DC hooks,46174
+Bare-Metal AMD EPYC (amd134),16,Hardcoded msem,57531
+Bare-Metal AMD EPYC (amd134),16,Generated DC hooks,57580
+Dockerized Intel Xeon (xl170),2,Hardcoded msem,16058
+Dockerized Intel Xeon (xl170),2,Generated DC hooks,16061
+Dockerized Intel Xeon (xl170),4,Hardcoded msem,31219
+Dockerized Intel Xeon (xl170),4,Generated DC hooks,31148
+Dockerized Intel Xeon (xl170),8,Hardcoded msem,59481
+Dockerized Intel Xeon (xl170),8,Generated DC hooks,60000
+Dockerized Intel Xeon (xl170),16,Hardcoded msem,59064
+Dockerized Intel Xeon (xl170),16,Generated DC hooks,59071

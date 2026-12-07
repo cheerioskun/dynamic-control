@@ -1,0 +1,12 @@
+{
+  "base_commit": "1caf5686b35b9bde7f890032ff447285b4a913a2",
+  "compiler": "Ubuntu clang version 18.1.3 (1ubuntu1)\nTarget: aarch64-unknown-linux-gnu\nThread model: posix\nInstalledDir: /usr/bin\n",
+  "docker_image": "dynamic-control:latest",
+  "docker_image_id": "sha256:6dcb00844b728c11b697497b8ea0e2564128dc2335156b20c2cba14b5c0830a4",
+  "run_bundle_sha256": "681d502b32723824340820f801a4bc76bbc1f9f252b7a2aaed4faa3c58fec799",
+  "supplement_bundle_sha256": "3350867e526596954ec5521c890b36882c969b8756470b880f7e98b4c56961a0",
+  "result_sha256": "20fa0068fbe8e90171eca5e5911e210c5938e564212a83dbd4b2ae57750bfd3a",
+  "followup_sha256": "862abc886d77da0f6acebaa25251feeed48f63616f6bf013d22366f488c0e47a",
+  "note": "Current sources are a snapshot of the working-tree DC v2. ptr_far uses HEAD v1. No project implementation changes were made for this evaluation.",
+  "complete_bundle_sha256": "61afa06b35772d66c2e724f951887c8eb97fc0aa89d5bf8235421fc267bb1035"
+}

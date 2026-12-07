@@ -16,7 +16,11 @@ End-to-end plumbing verification composing four strictly decoupled components:
 ## Build and run (bare-metal Linux)
 
 ```sh
-make closed-loop
+make plugin
+cmake -S examples/closed_loop -B build/closed_loop -DCMAKE_BUILD_TYPE=Release \
+  -DDC_CLANG="$(llvm-config --bindir)/clang++" \
+  -DDC_PLUGIN="$PWD/build/plugin/DynamicControlPlugin.so"
+cmake --build build/closed_loop --parallel
 sudo ./build/closed_loop/closed_loop_demo
 ```
 
@@ -27,7 +31,8 @@ each):
 sudo ./build/closed_loop/closed_loop_demo 10 10
 ```
 
-The demo runs three phases without restarting:
+The demo runs three phases without restarting and prints per-phase p50/p99
+iteration latency alongside throughput:
 1. **Uncontrolled (5 s):** `cpu_worker` and `mem_worker` run unhooked.
 2. **Closed-loop active (10 s):** The policy thread discovers `mem_worker` from
    LLC-miss samples, ignores `cpu_worker`, attaches `acc`, and adapts `cap`.

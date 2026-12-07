@@ -1,0 +1,596 @@
+{
+  "env": {
+    "uname": "Linux c562c2085b67 7.0.12-linuxkit #1 SMP PREEMPT Wed Aug 12 20:18:49 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux",
+    "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)"
+  },
+  "exp5": {
+    "dc_hooks": {
+      "a_then_b": {
+        "descriptor_count": 2,
+        "symbol": "_Z11comdat_workImET_S0_",
+        "dc_find_target_slot": "0xaaaaae4c0120",
+        "dc_find_body": "0xaaaaae4a12c8",
+        "fired_from_a": 0,
+        "fired_from_b": 0,
+        "total_acquires": 0,
+        "total_releases": 0,
+        "descriptors": [
+          {
+            "entry": "0xaaaaae4a12b0",
+            "body": "0xaaaaae4a12c8",
+            "guard": "0xaaaaae4a1340",
+            "target_slot": "0xaaaaae4c0120"
+          },
+          {
+            "entry": "0xaaaaae4a12b0",
+            "body": "0xaaaaae4a11e0",
+            "guard": "0xaaaaae4a1258",
+            "target_slot": "0xaaaaae4c00f0"
+          }
+        ],
+        "elf_dc_body_copies": 2,
+        "elf_dc_guard_copies": 2,
+        "elf_dc_target_copies": 2
+      },
+      "b_then_a": {
+        "descriptor_count": 2,
+        "symbol": "_Z11comdat_workImET_S0_",
+        "dc_find_target_slot": "0xaaaadbfd0120",
+        "dc_find_body": "0xaaaadbfb12c8",
+        "fired_from_a": 0,
+        "fired_from_b": 0,
+        "total_acquires": 0,
+        "total_releases": 0,
+        "descriptors": [
+          {
+            "entry": "0xaaaadbfb12b0",
+            "body": "0xaaaadbfb12c8",
+            "guard": "0xaaaadbfb1340",
+            "target_slot": "0xaaaadbfd0120"
+          },
+          {
+            "entry": "0xaaaadbfb12b0",
+            "body": "0xaaaadbfb11e0",
+            "guard": "0xaaaadbfb1258",
+            "target_slot": "0xaaaadbfd00f0"
+          }
+        ],
+        "elf_dc_body_copies": 2,
+        "elf_dc_guard_copies": 2,
+        "elf_dc_target_copies": 2
+      }
+    },
+    "xray": {
+      "a_then_b": {
+        "max_function_id": 3,
+        "matching_fids": 1,
+        "matched_fid": 2,
+        "patch_status": 1,
+        "fired_from_a": 1,
+        "fired_from_b": 1,
+        "total_entries": 2,
+        "total_exits": 2,
+        "xray_extract_comdat_entries": 2
+      },
+      "b_then_a": {
+        "max_function_id": 3,
+        "matching_fids": 1,
+        "matched_fid": 2,
+        "patch_status": 1,
+        "fired_from_a": 1,
+        "fired_from_b": 1,
+        "total_entries": 2,
+        "total_exits": 2,
+        "xray_extract_comdat_entries": 2
+      }
+    }
+  },
+  "exp6": {
+    "timings": {
+      "baseline": {
+        "0arg": {
+          "median_ns": 0.698,
+          "min_ns": 0.688,
+          "max_ns": 0.722,
+          "iqr_ns": 0.012,
+          "samples": [
+            0.688,
+            0.6913,
+            0.692,
+            0.6942,
+            0.6977,
+            0.6984,
+            0.6998,
+            0.7005,
+            0.7043,
+            0.7093,
+            0.7215
+          ]
+        },
+        "6arg": {
+          "median_ns": 0.929,
+          "min_ns": 0.921,
+          "max_ns": 0.942,
+          "iqr_ns": 0.009,
+          "samples": [
+            0.9208,
+            0.9267,
+            0.927,
+            0.9275,
+            0.9283,
+            0.9287,
+            0.931,
+            0.9349,
+            0.9356,
+            0.9391,
+            0.9421
+          ]
+        },
+        "10arg": {
+          "median_ns": 0.994,
+          "min_ns": 0.989,
+          "max_ns": 1.028,
+          "iqr_ns": 0.013,
+          "samples": [
+            0.9885,
+            0.991,
+            0.9911,
+            0.9916,
+            0.9939,
+            0.9944,
+            0.995,
+            0.997,
+            1.0043,
+            1.0057,
+            1.0282
+          ]
+        },
+        "struct128": {
+          "median_ns": 1.804,
+          "min_ns": 1.746,
+          "max_ns": 1.834,
+          "iqr_ns": 0.014,
+          "samples": [
+            1.7461,
+            1.7946,
+            1.7969,
+            1.7974,
+            1.7994,
+            1.8035,
+            1.8049,
+            1.8058,
+            1.811,
+            1.8187,
+            1.8341
+          ]
+        },
+        "hook_entries": 0,
+        "hook_exits": 0
+      },
+      "dc_disabled": {
+        "0arg": {
+          "median_ns": 0.771,
+          "min_ns": 0.765,
+          "max_ns": 0.78,
+          "iqr_ns": 0.012,
+          "samples": [
+            0.7651,
+            0.7653,
+            0.7662,
+            0.7667,
+            0.7689,
+            0.7713,
+            0.7726,
+            0.773,
+            0.7787,
+            0.7787,
+            0.78
+          ]
+        },
+        "6arg": {
+          "median_ns": 0.929,
+          "min_ns": 0.927,
+          "max_ns": 0.943,
+          "iqr_ns": 0.004,
+          "samples": [
+            0.9267,
+            0.9274,
+            0.9277,
+            0.9282,
+            0.9283,
+            0.9288,
+            0.9289,
+            0.9298,
+            0.9312,
+            0.9397,
+            0.9427
+          ]
+        },
+        "10arg": {
+          "median_ns": 1.162,
+          "min_ns": 1.157,
+          "max_ns": 1.171,
+          "iqr_ns": 0.008,
+          "samples": [
+            1.1568,
+            1.158,
+            1.1582,
+            1.1597,
+            1.1616,
+            1.1622,
+            1.1624,
+            1.1625,
+            1.166,
+            1.1671,
+            1.1714
+          ]
+        },
+        "struct128": {
+          "median_ns": 1.876,
+          "min_ns": 1.856,
+          "max_ns": 1.913,
+          "iqr_ns": 0.02,
+          "samples": [
+            1.8562,
+            1.8612,
+            1.8647,
+            1.8652,
+            1.8696,
+            1.8762,
+            1.8819,
+            1.8831,
+            1.8842,
+            1.8869,
+            1.9128
+          ]
+        },
+        "hook_entries": 0,
+        "hook_exits": 0
+      },
+      "dc_enabled": {
+        "0arg": {
+          "median_ns": 3.036,
+          "min_ns": 3.014,
+          "max_ns": 3.069,
+          "iqr_ns": 0.017,
+          "samples": [
+            3.0143,
+            3.0223,
+            3.0232,
+            3.0263,
+            3.0283,
+            3.0357,
+            3.0364,
+            3.0365,
+            3.0405,
+            3.0591,
+            3.0688
+          ]
+        },
+        "6arg": {
+          "median_ns": 3.399,
+          "min_ns": 3.258,
+          "max_ns": 3.79,
+          "iqr_ns": 0.292,
+          "samples": [
+            3.2579,
+            3.2694,
+            3.2759,
+            3.2779,
+            3.2802,
+            3.3992,
+            3.4394,
+            3.4938,
+            3.5675,
+            3.7168,
+            3.7904
+          ]
+        },
+        "10arg": {
+          "median_ns": 3.733,
+          "min_ns": 3.508,
+          "max_ns": 3.804,
+          "iqr_ns": 0.147,
+          "samples": [
+            3.5078,
+            3.5566,
+            3.5961,
+            3.6797,
+            3.7234,
+            3.7333,
+            3.7351,
+            3.7369,
+            3.7434,
+            3.765,
+            3.8039
+          ]
+        },
+        "struct128": {
+          "median_ns": 3.271,
+          "min_ns": 3.141,
+          "max_ns": 3.471,
+          "iqr_ns": 0.034,
+          "samples": [
+            3.1408,
+            3.2042,
+            3.2569,
+            3.2663,
+            3.2705,
+            3.2706,
+            3.2709,
+            3.2837,
+            3.2907,
+            3.3256,
+            3.4707
+          ]
+        },
+        "hook_entries": 88800000,
+        "hook_exits": 88800000
+      },
+      "xray_disabled": {
+        "0arg": {
+          "median_ns": 0.709,
+          "min_ns": 0.7,
+          "max_ns": 0.779,
+          "iqr_ns": 0.013,
+          "samples": [
+            0.7,
+            0.7041,
+            0.7062,
+            0.7082,
+            0.7091,
+            0.7092,
+            0.7166,
+            0.7187,
+            0.7194,
+            0.7199,
+            0.7786
+          ]
+        },
+        "6arg": {
+          "median_ns": 0.93,
+          "min_ns": 0.918,
+          "max_ns": 0.939,
+          "iqr_ns": 0.008,
+          "samples": [
+            0.9177,
+            0.9268,
+            0.9268,
+            0.9278,
+            0.9292,
+            0.9303,
+            0.9309,
+            0.9309,
+            0.935,
+            0.9384,
+            0.9388
+          ]
+        },
+        "10arg": {
+          "median_ns": 1.162,
+          "min_ns": 1.153,
+          "max_ns": 1.23,
+          "iqr_ns": 0.015,
+          "samples": [
+            1.1534,
+            1.1551,
+            1.1574,
+            1.1575,
+            1.158,
+            1.1622,
+            1.1665,
+            1.1668,
+            1.172,
+            1.2174,
+            1.2304
+          ]
+        },
+        "struct128": {
+          "median_ns": 1.807,
+          "min_ns": 1.787,
+          "max_ns": 1.839,
+          "iqr_ns": 0.028,
+          "samples": [
+            1.7868,
+            1.7932,
+            1.8,
+            1.8048,
+            1.8053,
+            1.8067,
+            1.807,
+            1.8164,
+            1.8281,
+            1.8313,
+            1.8393
+          ]
+        },
+        "hook_entries": 0,
+        "hook_exits": 0
+      },
+      "xray_enabled": {
+        "0arg": {
+          "median_ns": 16.803,
+          "min_ns": 16.697,
+          "max_ns": 20.826,
+          "iqr_ns": 0.395,
+          "samples": [
+            16.6969,
+            16.6998,
+            16.7031,
+            16.7609,
+            16.7864,
+            16.8031,
+            16.8164,
+            17.0925,
+            17.0981,
+            17.1801,
+            20.8258
+          ]
+        },
+        "6arg": {
+          "median_ns": 16.468,
+          "min_ns": 16.262,
+          "max_ns": 17.006,
+          "iqr_ns": 0.278,
+          "samples": [
+            16.2618,
+            16.2711,
+            16.3256,
+            16.346,
+            16.3991,
+            16.4684,
+            16.4933,
+            16.6028,
+            16.6038,
+            16.8373,
+            17.0062
+          ]
+        },
+        "10arg": {
+          "median_ns": 17.58,
+          "min_ns": 17.15,
+          "max_ns": 20.724,
+          "iqr_ns": 1.084,
+          "samples": [
+            17.1499,
+            17.3932,
+            17.4056,
+            17.4348,
+            17.475,
+            17.5802,
+            18.0094,
+            18.0277,
+            18.4891,
+            18.886,
+            20.724
+          ]
+        },
+        "struct128": {
+          "median_ns": 17.677,
+          "min_ns": 17.424,
+          "max_ns": 18.128,
+          "iqr_ns": 0.326,
+          "samples": [
+            17.424,
+            17.4306,
+            17.4757,
+            17.5122,
+            17.5297,
+            17.6767,
+            17.7063,
+            17.755,
+            17.8019,
+            17.8084,
+            18.1276
+          ]
+        },
+        "hook_entries": 88800000,
+        "hook_exits": 88800000
+      }
+    },
+    "inst_counts": {
+      "bench_0arg": {
+        "dc_dispatcher_insts": 4,
+        "dc_body_insts": 15,
+        "dc_guard_insts": 14,
+        "dc_guard_calls_memcpy": false,
+        "xray_total_insts": 31
+      },
+      "bench_6arg": {
+        "dc_dispatcher_insts": 4,
+        "dc_body_insts": 16,
+        "dc_guard_insts": 30,
+        "dc_guard_calls_memcpy": false,
+        "xray_total_insts": 32
+      },
+      "bench_10arg": {
+        "dc_dispatcher_insts": 6,
+        "dc_body_insts": 19,
+        "dc_guard_insts": 42,
+        "dc_guard_calls_memcpy": false,
+        "xray_total_insts": 35
+      },
+      "bench_struct128": {
+        "dc_dispatcher_insts": 4,
+        "dc_body_insts": 23,
+        "dc_guard_insts": 16,
+        "dc_guard_calls_memcpy": false,
+        "xray_total_insts": 39
+      }
+    },
+    "snippets": {
+      "dc_dispatcher_0arg": "0: 90000008     \tadrp\tx8, 0x0 <bench_0arg>\n4: 91000108     \tadd\tx8, x8, #0x0\n8: c8dffd00     \tldar\tx0, [x8]\nc: d61f0000     \tbr\tx0",
+      "dc_guard_struct128": "2c4: f81e0ffe     \tstr\tx30, [sp, #-0x20]!\n2c8: a9014ff4     \tstp\tx20, x19, [sp, #0x10]\n2cc: aa0003f3     \tmov\tx19, x0\n2d0: 90000000     \tadrp\tx0, 0x0 <bench_0arg>\n2d4: 91000000     \tadd\tx0, x0, #0x0\n2d8: 94000000     \tbl\t0x2d8 <bench_struct128.dc_guard+0x14>\n2dc: aa0003f4     \tmov\tx20, x0\n2e0: aa1303e0     \tmov\tx0, x19\n2e4: 97ffffe1     \tbl\t0x268 <bench_struct128.dc_body>\n2e8: aa0003f3     \tmov\tx19, x0\n2ec: aa1403e0     \tmov\tx0, x20\n2f0: 94000000     \tbl\t0x2f0 <bench_struct128.dc_guard+0x2c>\n2f4: aa1303e0     \tmov\tx0, x19\n2f8: a9414ff4     \tldp\tx20, x19, [sp, #0x10]\n2fc: f84207fe     \tldr\tx30, [sp], #0x20\n300: d65f03c0     \tret",
+      "xray_0arg_head": "0: 14000008     \tb\t0x20 <bench_0arg+0x20>\n4: d503201f     \tnop\n8: d503201f     \tnop\nc: d503201f     \tnop\n10: d503201f     \tnop\n14: d503201f     \tnop\n18: d503201f     \tnop\n1c: d503201f     \tnop\n20: 90000008     \tadrp\tx8, 0x0 <bench_0arg>\n24: d29ba3a9     \tmov\tx9, #0xdd1d             // =56605\n28: 528acf0a     \tmov\tw10, #0x5678            // =22136\n2c: f9400108     \tldr\tx8, [x8]\n30: f2a9ed89     \tmovk\tx9, #0x4f6c, lsl #16\n34: 72a2468a     \tmovk\tw10, #0x1234, lsl #16\n38: f2de9229     \tmovk\tx9, #0xf491, lsl #32"
+    }
+  },
+  "exp7": {
+    "dc_cfi_icall_trap": {
+      "compile_ok": true,
+      "link_ok": true,
+      "asm_cfi_work": "00000000000110d8 <cfi_work>:\n   110d8: d503201f     \tnop\n   110dc: 101054a8     \tadr\tx8, 0x31b70 <cfi_work.dc_target>\n   110e0: c8dffd01     \tldar\tx1, [x8]\n   110e4: d61f0020     \tbr\tx1",
+      "run_disabled_rc": 0,
+      "run_disabled_out": "{\"disabled_ns\": 0.7090, \"acq\": 0, \"rel\": 0, \"acc\": 340890983304333643}",
+      "run_disabled_err": "",
+      "run_enabled_rc": 0,
+      "run_enabled_out": "{\"disabled_ns\": 0.7028, \"acq\": 1, \"rel\": 1, \"acc\": 5941786518936433332}",
+      "run_enabled_err": ""
+    },
+    "xray_cfi_icall_trap": {
+      "compile_ok": true,
+      "link_ok": true,
+      "asm_cfi_work": "000000000003fb5c <cfi_work>:\n   3fb5c: 14000008     \tb\t0x3fb7c <cfi_work+0x20>\n   3fb60: d503201f     \tnop\n   3fb64: d503201f     \tnop\n   3fb68: d503201f     \tnop\n   3fb6c: d503201f     \tnop\n   3fb70: d503201f     \tnop\n   3fb74: d503201f     \tnop\n   3fb78: d503201f     \tnop\n   3fb7c: ca403008     \teor\tx8, x0, x0, lsr #12\n   3fb80: d29ba3a9     \tmov\tx9, #0xdd1d             // =56605\n   3fb84: 528acf0a     \tmov\tw10, #0x5678            // =22136\n   3fb88: f2a9ed89     \tmovk\tx9, #0x4f6c, lsl #16\n   3fb8c: 72a2468a     \tmovk\tw10, #0x1234, lsl #16\n   3fb90: ca086508     \teor\tx8, x8, x8, lsl #25\n   3fb94: f2de9229     \tmovk\tx9, #0xf491, lsl #32\n   3fb98: f2e4a8a9     \tmovk\tx9, #0x2545, lsl #48\n   3fb9c: ca486d08     \teor\tx8, x8, x8, lsr #27\n   3fba0: 9b092908     \tmadd\tx8, x8, x9, x10\n   3fba4: ca484500     \teor\tx0, x8, x8, lsr #17\n   3fba8: 14000008     \tb\t0x3fbc8 <cfi_work+0x6c>\n   3fbac: d503201f     \tnop\n   3fbb0: d503201f     \tnop\n   3fbb4: d503201f     \tnop\n   3fbb8: d503201f     \tnop\n   3fbbc: d503201f     \tnop\n   3fbc0: d503201f     \tnop\n   3fbc4: d503201f     \tnop\n   3fbc8: d65f03c0     \tret",
+      "run_disabled_rc": 0,
+      "run_disabled_out": "{\"disabled_ns\": 0.6994, \"entries\": 0, \"exits\": 0, \"patch_rc\": -1, \"acc\": 340890983304333643}",
+      "run_disabled_err": "",
+      "run_enabled_rc": 0,
+      "run_enabled_out": "{\"disabled_ns\": 0.7089, \"entries\": 1, \"exits\": 1, \"patch_rc\": 1, \"acc\": 5941786518936433332}",
+      "run_enabled_err": ""
+    },
+    "dc_cfi_icall_diag": {
+      "compile_ok": true,
+      "link_ok": true,
+      "asm_cfi_work": "000000000005278c <cfi_work>:\n   5278c: d503201f     \tnop\n   52790: 1011fcc8     \tadr\tx8, 0x76728 <cfi_work.dc_target>\n   52794: c8dffd01     \tldar\tx1, [x8]\n   52798: d61f0020     \tbr\tx1",
+      "run_disabled_rc": 0,
+      "run_disabled_out": "{\"disabled_ns\": 0.7105, \"acq\": 0, \"rel\": 0, \"acc\": 340890983304333643}",
+      "run_disabled_err": "",
+      "run_enabled_rc": 0,
+      "run_enabled_out": "{\"disabled_ns\": 0.6980, \"acq\": 1, \"rel\": 1, \"acc\": 5941786518936433332}",
+      "run_enabled_err": ""
+    },
+    "xray_cfi_icall_diag": {
+      "compile_ok": true,
+      "link_ok": false,
+      "link_err": "ld.lld: error: duplicate symbol: __sanitizer::internal_allocator()\n>>> defined at sanitizer_allocator.cpp.o:(__sanitizer::internal_allocator()) in archive /usr/lib/llvm-18/lib/clang/18/lib/linux/libclang_rt.ubsan_standalone-aarch64.a\n>>> defined at sanitizer_allocator.cpp.o:(.text._ZN11__sanitizer18internal_allocatorEv+0x0) in archive /usr/lib/llvm-18/lib/clang/18/lib/linux/libclang_rt.xray-aarch64.a\n\nld.lld: error: duplicate symbol: __sanitizer::InternalAlloc(unsigned long, __sanitizer::SizeClassAllocator32LocalCache<__sanitizer::SizeClassAllocator32<__sanitizer::AP32>>*, unsigned long)\n>>> defined at sanitizer_allocator.cpp.o:(__sanitizer::InternalAlloc(unsigned long, __sanitizer::SizeClassAllocator32LocalCache<__sanitizer::SizeClassAllocator32<__sanitizer::AP32>>*, unsigned long)) in archive /usr/lib/llvm-18/lib/clang/18/lib/linux/libclang_rt.ubsan_standalone-aarch64.a\n>>> defined at sanitizer_allocator.cpp.o:(.text._ZN11__sanitizer13InternalAllocEmPNS_30SizeClassAllocator32LocalCac"
+    },
+    "arm64_pac_bti": {
+      "dc_bp_run": {
+        "disabled_ns": 0.7208,
+        "acq": 1,
+        "rel": 1,
+        "acc": 5941786518936433332
+      },
+      "dc_nobp_run": {
+        "disabled_ns": 0.7142,
+        "acq": 1,
+        "rel": 1,
+        "acc": 5941786518936433332
+      },
+      "xray_bp_run": {
+        "disabled_ns": 0.7394,
+        "entries": 1,
+        "exits": 1,
+        "patch_rc": 1,
+        "acc": 5941786518936433332
+      },
+      "dc_bp_asm_dispatcher": "0000000000000f98 <cfi_work>:\n     f98: d503245f     \tbti\tc\n     f9c: 90000108     \tadrp\tx8, 0x20000 <_GLOBAL_OFFSET_TABLE_+0x50>\n     fa0: 91034108     \tadd\tx8, x8, #0xd0\n     fa4: c8dffd10     \tldar\tx16, [x8]\n     fa8: d61f0200     \tbr\tx16",
+      "dc_bp_asm_body": "0000000000000fac <cfi_work.dc_body>:\n     fac: d503245f     \tbti\tc\n     fb0: ca403008     \teor\tx8, x0, x0, lsr #12\n     fb4: d29ba3a9     \tmov\tx9, #0xdd1d             // =56605\n     fb8: 528acf0a     \tmov\tw10, #0x5678            // =22136\n     fbc: f2a9ed89     \tmovk\tx9, #0x4f6c, lsl #16\n     fc0: 72a2468a     \tmovk\tw10, #0x1234, lsl #16\n     fc4: ca086508     \teor\tx8, x8, x8, lsl #25\n     fc8: f2de9229     \tmovk\tx9, #0xf491, lsl #32\n     fcc: f2e4a8a9     \tmovk\tx9, #0x2545, lsl #48\n     fd0: ca486d08     \teor\tx8, x8, x8, lsr #27\n     fd4: 9b092908     \tmadd\tx8, x8, x9, x10\n     fd8: ca484500     \teor\tx0, x8, x8, lsr #17\n     fdc: d65f03c0     \tret",
+      "dc_bp_asm_guard": "0000000000000fe0 <cfi_work.dc_guard>:\n     fe0: d503233f     \tpaciasp\n     fe4: f81e0ffe     \tstr\tx30, [sp, #-0x20]!\n     fe8: a9014ff4     \tstp\tx20, x19, [sp, #0x10]\n     fec: aa0003f3     \tmov\tx19, x0\n     ff0: f00000e0     \tadrp\tx0, 0x1f000 <GCC_except_table11+0x1cfb4>\n     ff4: 9135c000     \tadd\tx0, x0, #0xd70\n     ff8: 94000073     \tbl\t0x11c4 <__dc_enter>\n     ffc: aa0003f4     \tmov\tx20, x0\n    1000: aa1303e0     \tmov\tx0, x19\n    1004: 97ffffea     \tbl\t0xfac <cfi_work.dc_body>\n    1008: aa0003f3     \tmov\tx19, x0\n    100c: aa1403e0     \tmov\tx0, x20\n    1010: 9400007e     \tbl\t0x1208 <__dc_exit>\n    1014: aa1303e0     \tmov\tx0, x19\n    1018: a9414ff4     \tldp\tx20, x19, [sp, #0x10]\n    101c: f84207fe     \tldr\tx30, [sp], #0x20\n    1020: d50323bf     \tautiasp\n    1024: d65f03c0     \tret",
+      "xray_bp_asm": "0000000000021be4 <cfi_work>:\n   21be4: d503245f     \tbti\tc\n   21be8: 14000008     \tb\t0x21c08 <cfi_work+0x24>\n   21bec: d503201f     \tnop\n   21bf0: d503201f     \tnop\n   21bf4: d503201f     \tnop\n   21bf8: d503201f     \tnop\n   21bfc: d503201f     \tnop\n   21c00: d503201f     \tnop\n   21c04: d503201f     \tnop\n   21c08: ca403008     \teor\tx8, x0, x0, lsr #12\n   21c0c: d29ba3a9     \tmov\tx9, #0xdd1d             // =56605\n   21c10: 528acf0a     \tmov\tw10, #0x5678            // =22136\n   21c14: f2a9ed89     \tmovk\tx9, #0x4f6c, lsl #16\n   21c18: 72a2468a     \tmovk\tw10, #0x1234, lsl #16\n   21c1c: ca086508     \teor\tx8, x8, x8, lsl #25\n   21c20: f2de9229     \tmovk\tx9, #0xf491, lsl #32\n   21c24: f2e4a8a9     \tmovk\tx9, #0x2545, lsl #48\n   21c28: ca486d08     \teor\tx8, x8, x8, lsr #27\n   21c2c: 9b092908     \tmadd\tx8, x8, x9, x10\n   21c30: ca484500     \teor\tx0, x8, x8, lsr #17\n   21c34: 14000008     \tb\t0x21c54 <cfi_work+0x70>\n   21c38: d503201f     \tnop\n   21c3c: d503201f     \tnop\n   21c40: d503201f     \tnop\n   21c44: d503201f     \tnop\n   21c48: d503201f     \tnop\n   21c4c: d503201f     \tnop\n   21c50: d503201f     \tnop\n   21c54: d65f03c0     \tret",
+      "dc_writable_slot_symbols": [
+        "87: 00000000000200d0     8 OBJECT  LOCAL  DEFAULT   25 cfi_work.dc_target",
+        "94: 0000000000020108     8 OBJECT  LOCAL  DEFAULT   26 cfi_work.dc_hooks"
+      ]
+    }
+  }
+}

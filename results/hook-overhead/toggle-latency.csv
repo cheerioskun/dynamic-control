@@ -1,0 +1,25 @@
+platform,direction,callers,tech,median_ns,p95_ns
+Apple M5 (ARM64),Enable,0,Dynamic-control,42,
+Apple M5 (ARM64),Disable,0,Dynamic-control,42,
+Apple M5 (ARM64),Enable,1,Dynamic-control,167,328
+Apple M5 (ARM64),Disable,1,Dynamic-control,125,209
+Apple M5 (ARM64),Enable,3,Dynamic-control,208,
+Apple M5 (ARM64),Disable,3,Dynamic-control,167,
+Apple M5 (ARM64),Enable,0,LLVM XRay,1580,
+Apple M5 (ARM64),Disable,0,LLVM XRay,1540,
+Apple M5 (ARM64),Enable,1,LLVM XRay,2208,4720
+Apple M5 (ARM64),Disable,1,LLVM XRay,2417,4700
+Apple M5 (ARM64),Enable,3,LLVM XRay,2310,
+Apple M5 (ARM64),Disable,3,LLVM XRay,2350,
+NVIDIA Grace (ARM64),Enable,0,Dynamic-control,64,64
+NVIDIA Grace (ARM64),Disable,0,Dynamic-control,64,64
+NVIDIA Grace (ARM64),Enable,1,Dynamic-control,192,315
+NVIDIA Grace (ARM64),Disable,1,Dynamic-control,160,256
+NVIDIA Grace (ARM64),Enable,3,Dynamic-control,256,384
+NVIDIA Grace (ARM64),Disable,3,Dynamic-control,288,416
+NVIDIA Grace (ARM64),Enable,0,LLVM XRay,3712,3874
+NVIDIA Grace (ARM64),Disable,0,LLVM XRay,3712,4002
+NVIDIA Grace (ARM64),Enable,1,LLVM XRay,4416,8053
+NVIDIA Grace (ARM64),Disable,1,LLVM XRay,4416,5814
+NVIDIA Grace (ARM64),Enable,3,LLVM XRay,5120,6618
+NVIDIA Grace (ARM64),Disable,3,LLVM XRay,5056,6459

@@ -1,4 +1,15 @@
+# Fragment 1: Apply C++17 to all C++ files (skipping .c files)
 If:
-  PathMatch: third_party/llvm/.*
+  PathExclude: .*\.c$
+CompileFlags:
+  Remove: [-std=*]
+  Add: [-std=c++17]
+
+---
+
+# Fragment 2: Point only third_party/llvm to its own compile_commands.json
+If:
+  PathMatch: .*third_party/llvm/.*
 CompileFlags:
   CompilationDatabase: build/llvm
+

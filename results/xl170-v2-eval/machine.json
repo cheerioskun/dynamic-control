@@ -1,0 +1,29 @@
+{
+  "hostname": "node0.dc-vs-xray.cc-profiler-pg0.utah.cloudlab.us",
+  "uname": {
+    "system": "Linux",
+    "node": "node0.dc-vs-xray.cc-profiler-pg0.utah.cloudlab.us",
+    "release": "5.15.0-203-generic",
+    "version": "#213-Ubuntu SMP Fri Oct 23 13:21:06 UTC 2026",
+    "machine": "x86_64",
+    "processor": "x86_64"
+  },
+  "cpus": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "job": null,
+  "date": "2026-12-04T01:17:51-0700",
+  "lscpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           46 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  20\nOn-line CPU(s) list:                     0-19\nVendor ID:                               GenuineIntel\nModel name:                              Intel(R) Xeon(R) CPU E5-2640 v4 @ 2.40GHz\nCPU family:                              6\nModel:                                   79\nThread(s) per core:                      2\nCore(s) per socket:                      10\nSocket(s):                               1\nStepping:                                1\nCPU max MHz:                             3400.0000\nCPU min MHz:                             1200.0000\nBogoMIPS:                                4789.31\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf pni pclmulqdq dtes64 monitor ds_cpl vmx smx est tm2 ssse3 sdbg fma cx16 xtpr pdcm pcid dca sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb cat_l3 cdp_l3 invpcid_single pti intel_ppin ssbd ibrs ibpb stibp tpr_shadow vnmi flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 hle avx2 smep bmi2 erms invpcid rtm cqm rdt_a rdseed adx smap intel_pt xsaveopt cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local dtherm ida arat pln pts md_clear flush_l1d ibpb_exit_to_user\nVirtualization:                          VT-x\nL1d cache:                               320 KiB (10 instances)\nL1i cache:                               320 KiB (10 instances)\nL2 cache:                                2.5 MiB (10 instances)\nL3 cache:                                25 MiB (1 instance)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-19\nVulnerability Gather data sampling:      Not affected\nVulnerability Indirect target selection: Not affected\nVulnerability Itlb multihit:             KVM: Mitigation: VMX disabled\nVulnerability L1tf:                      Mitigation; PTE Inversion; VMX conditional cache flushes, SMT vulnerable\nVulnerability Mds:                       Mitigation; Clear CPU buffers; SMT vulnerable\nVulnerability Meltdown:                  Mitigation; PTI\nVulnerability Mmio stale data:           Mitigation; Clear CPU buffers; SMT vulnerable\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Not affected\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl and seccomp\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Retpolines; IBPB conditional; IBRS_FW; STIBP conditional; RSB filling; PBRSB-eIBRS Not affected; BHI Not affected\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Not affected\nVulnerability Tsx async abort:           Mitigation; Clear CPU buffers; SMT vulnerable\nVulnerability Vmscape:                   Mitigation; IBPB before exit to userspace\n",
+  "binary_sha256": {
+    "flag_adj": "6c4d63afa91af1be492a8dd4da0dd06d14ecaf8e5bc370bd8dee59ccbabaf046",
+    "ptr_far": "e9a8ec100ac4cd3439660ce3ab3df087b9517f0d59b4b80b8735c245a5743497",
+    "baseline": "a80d948de6aa9aafb8d8182146206a07c4b43bdc7e383dea5bd3db8242cc9198",
+    "ptr_adj": "8b43c7db3fd69892c555016e3915bbfdf2dcc64f745f5f4c3590553dd4c7eabb",
+    "xray": "276cdde707b603b6d878ddba802f912fb3c8bd501f70ba92b654b60f4780a7fa",
+    "flag_far": "b967537b7491f1afe252b90ddc1408ed9f17116b8e7433220c8db752f8e0e4b4",
+    "inline": "7bd7ef012e28b058ba4b2cecb6b266523c2dcd862e7dd953d521aa9f867c1a1e"
+  }
+}

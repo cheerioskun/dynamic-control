@@ -1,0 +1,21 @@
+experiment,platform,workload,mode,median_ns_per_call
+Shared Ring Recorder,Apple M5 (ARM64),Empty callbacks,Dynamic-control,2.57
+Shared Ring Recorder,Apple M5 (ARM64),Empty callbacks,LLVM XRay,17.05
+Shared Ring Recorder,Apple M5 (ARM64),Ring append (2x),Dynamic-control,3.30
+Shared Ring Recorder,Apple M5 (ARM64),Ring append (2x),LLVM XRay,16.96
+Shared Ring Recorder,Apple M5 (ARM64),Timestamp + append (2x),Dynamic-control,18.22
+Shared Ring Recorder,Apple M5 (ARM64),Timestamp + append (2x),LLVM XRay,28.62
+Shared Ring Recorder,NVIDIA Grace (ARM64),Empty callbacks,Dynamic-control,3.47
+Shared Ring Recorder,NVIDIA Grace (ARM64),Empty callbacks,LLVM XRay,20.37
+Shared Ring Recorder,NVIDIA Grace (ARM64),Ring append (2x),Dynamic-control,4.77
+Shared Ring Recorder,NVIDIA Grace (ARM64),Ring append (2x),LLVM XRay,21.16
+Shared Ring Recorder,NVIDIA Grace (ARM64),Timestamp + append (2x),Dynamic-control,41.60
+Shared Ring Recorder,NVIDIA Grace (ARM64),Timestamp + append (2x),LLVM XRay,44.16
+256 Shuffled Targets,Apple M5 (ARM64),256 shuffled targets,Plain,5.59
+256 Shuffled Targets,Apple M5 (ARM64),256 shuffled targets,DC Off,6.69
+256 Shuffled Targets,Apple M5 (ARM64),256 shuffled targets,DC On,10.00
+256 Shuffled Targets,Apple M5 (ARM64),256 shuffled targets,XRay On,23.07
+256 Shuffled Targets,NVIDIA Grace (ARM64),256 shuffled targets,Plain,2.12
+256 Shuffled Targets,NVIDIA Grace (ARM64),256 shuffled targets,DC Off,2.45
+256 Shuffled Targets,NVIDIA Grace (ARM64),256 shuffled targets,DC On,5.97
+256 Shuffled Targets,NVIDIA Grace (ARM64),256 shuffled targets,XRay On,22.47
