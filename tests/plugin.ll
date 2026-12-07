@@ -6,7 +6,7 @@ target datalayout = "e-m:e-p:64:64-i64:64-n8:16:32:64-S128"
 
 ; CHECK: @__dc_functions = internal constant [1 x { ptr, ptr, ptr, ptr, ptr, ptr }]
 ; CHECK-SAME: ptr @work, ptr @work.dc_body, ptr @work.dc_guard, ptr @work.dc_enabled, ptr @work.dc_hooks
-; CHECK: @work.dc_enabled = internal global i8 0, align 1
+; CHECK: @work.dc_enabled = internal global i8 0{{(, section "\.bss\.dc_enabled")?}}, align 1
 ; CHECK: @work.dc_hooks = internal global ptr null, align 8
 ; CHECK: @__dc_module = internal global { ptr, i64, ptr } { ptr @__dc_functions, i64 1, ptr null }
 ; CHECK: @llvm.global_ctors = appending global

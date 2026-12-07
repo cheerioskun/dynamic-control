@@ -135,12 +135,15 @@ Constant *prepareFunction(Function &F, Constant *Descriptor, StructType *Record,
   Guard->setAttributes(WrapperAttrs);
   Guard->addFnAttr("dc.prepared");
 
-  // 1-byte zero-initialized enable flag in .bss (zero PIE relocations).
+  // 1-byte zero-initialized enable flag packed in .bss.dc_enabled on ELF
+  // (zero PIE relocations, 64 flags per 64B cache line instead of 4).
   auto *EnabledSlot = new GlobalVariable(M, I8, false,
                                          GlobalValue::InternalLinkage,
                                          ConstantInt::get(I8, 0),
                                          F.getName() + ".dc_enabled");
   applyHelperLinkage(*EnabledSlot, M, IsWeak, IsELF);
+  if (IsELF)
+    EnabledSlot->setSection(".bss.dc_enabled");
   EnabledSlot->setAlignment(Align(1));
 
   auto *HooksSlot = new GlobalVariable(
