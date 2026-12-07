@@ -30,4 +30,13 @@ std::uint64_t sum10(std::uint64_t a, std::uint64_t b, std::uint64_t c,
 
 __attribute__((noinline))
 double floating(double x, double y) noexcept { return x + y; }
+
+struct Big128 {
+  std::uint64_t w[16];
+};
+
+__attribute__((noinline))
+std::uint64_t sum_struct128(Big128 s) noexcept {
+  return s.w[0] + s.w[3] + s.w[7] + s.w[11] + s.w[15];
+}
 }

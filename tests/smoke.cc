@@ -16,6 +16,10 @@ std::uint64_t sum10(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
                     std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,
                     std::uint64_t, std::uint64_t) noexcept;
 double floating(double, double) noexcept;
+struct Big128 {
+  std::uint64_t w[16];
+};
+std::uint64_t sum_struct128(Big128) noexcept;
 std::uint64_t other_module(std::uint64_t) noexcept;
 }
 
@@ -138,6 +142,17 @@ int main(int argc, char **argv) {
   dc_enable(fp, hooks_a);
   check(floating(1.25, 2.5) == 3.75, "floating-point forwarding");
   dc_disable(fp);
+
+  // 128-byte struct by value: skipped on x86-64 (byval), prepared on ARM64.
+  Big128 big{};
+  for (std::uint64_t i = 0; i < 16; ++i)
+    big.w[i] = i + 1;
+  if (const auto *big_fn = dc_find("sum_struct128")) {
+    dc_enable(big_fn, hooks_a);
+    check(sum_struct128(big) == 41, "struct128 hooked forwarding");
+    dc_disable(big_fn);
+  }
+  check(sum_struct128(big) == 41, "struct128 unhooked call");
 
   disable_current = find("disable_self");
   dc_enable(disable_current, hooks_a);

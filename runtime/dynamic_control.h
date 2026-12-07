@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 #define DC_NOEXCEPT noexcept
@@ -27,7 +28,8 @@ typedef struct DcHooks {
 } DcHooks;
 
 // Compiler ABI: six pointer-sized fields, in this order. Descriptors are
-// immutable; target and hooks each point to a pointer-aligned writable slot.
+// immutable; enabled points to a 1-byte atomic flag in .bss and hooks points
+// to a pointer-aligned writable slot.
 typedef struct DcFunction {
   const char *name;
   // Pointer to the wrapped function. Used in dc_find_by_addr
@@ -36,8 +38,8 @@ typedef struct DcFunction {
   DcEntry body;
   // Pointer to the entry->body->exit wrapped impl
   DcEntry guard;
-  // Slot with the active address
-  DcEntry *target;
+  // 1-byte atomic enable flag (0 = body, 1 = guard)
+  uint8_t *enabled;
   // Pointer to the actual implementations of entry and exit hooks
   const DcHooks **hooks;
 } DcFunction;

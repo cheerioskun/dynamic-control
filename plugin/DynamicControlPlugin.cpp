@@ -9,6 +9,7 @@
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/Passes/PassBuilder.h"
@@ -18,6 +19,7 @@
 #include "llvm/Passes/PassPlugin.h"
 #endif
 #include "llvm/Support/CommandLine.h"
+#include "llvm/TargetParser/Triple.h"
 #include "llvm/Transforms/Utils/Cloning.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
 
@@ -41,7 +43,7 @@ unsigned getMinInsts() {
 }
 
 // Keep parameter/return contracts, but do not copy pure/nosync/willreturn/etc.
-// The dispatcher reads a mutable slot; the guard calls arbitrary runtime code.
+// The dispatcher reads a mutable flag; the guard calls arbitrary runtime code.
 AttributeList wrapperAttributes(Function &F) {
   LLVMContext &C = F.getContext();
   SmallVector<AttributeSet> Args;
@@ -61,22 +63,41 @@ void emitReturn(IRBuilder<> &B, CallInst *Call) {
     B.CreateRet(Call);
 }
 
+// For weak/COMDAT functions (e.g. linkonce_odr C++ templates), give generated
+// helpers linkonce_odr + hidden linkage (and matching ELF COMDATs) so the
+// linker deduplicates body, guard, enabled flag, and hooks slot alongside F.
+void applyHelperLinkage(GlobalObject &GO, Module &M, bool IsWeak, bool IsELF) {
+  if (IsWeak) {
+    GO.setLinkage(GlobalValue::LinkOnceODRLinkage);
+    GO.setVisibility(GlobalValue::HiddenVisibility);
+    if (IsELF)
+      GO.setComdat(M.getOrInsertComdat(GO.getName()));
+    else
+      GO.setComdat(nullptr);
+  } else {
+    GO.setLinkage(GlobalValue::InternalLinkage);
+    GO.setVisibility(GlobalValue::DefaultVisibility);
+    GO.setComdat(nullptr);
+  }
+  GO.setDLLStorageClass(GlobalValue::DefaultStorageClass);
+}
+
 Constant *prepareFunction(Function &F, Constant *Descriptor, StructType *Record,
                           FunctionCallee Enter, FunctionCallee Exit) {
   Module &M = *F.getParent();
   LLVMContext &C = M.getContext();
   Type *Ptr = PointerType::getUnqual(C);
-  auto Align = M.getDataLayout().getPointerABIAlignment(0);
+  Type *I8 = Type::getInt8Ty(C);
+  auto PtrAlign = M.getDataLayout().getPointerABIAlignment(0);
+  const bool IsWeak = F.isWeakForLinker();
+  const bool IsELF = Triple(M.getTargetTriple()).isOSBinFormatELF();
 
   ValueToValueMapTy Map;
   // Recursive references must continue to call the original dispatcher.
   Map[&F] = &F;
   Function *Body = CloneFunction(&F, Map);
   Body->setName(F.getName() + ".dc_body");
-  Body->setLinkage(GlobalValue::InternalLinkage);
-  Body->setVisibility(GlobalValue::DefaultVisibility);
-  Body->setDLLStorageClass(GlobalValue::DefaultStorageClass);
-  Body->setComdat(nullptr);
+  applyHelperLinkage(*Body, M, IsWeak, IsELF);
 #if LLVM_VERSION_MAJOR >= 22
   // A cloned definition needs its own LTO identity after renaming.
   Body->reassignGUID();
@@ -84,6 +105,10 @@ Constant *prepareFunction(Function &F, Constant *Descriptor, StructType *Record,
   Body->removeFnAttr(Attribute::AlwaysInline);
   Body->addFnAttr(Attribute::NoInline);
   Body->addFnAttr("dc.prepared");
+
+  // Keep Body adjacent to F in hot .text so disabled calls stay in one L1i line.
+  Body->removeFromParent();
+  M.getFunctionList().insertAfter(F.getIterator(), Body);
 
   auto Linkage = F.getLinkage();
   AttributeList WrapperAttrs = wrapperAttributes(F);
@@ -98,24 +123,32 @@ Constant *prepareFunction(Function &F, Constant *Descriptor, StructType *Record,
   F.setSubprogram(nullptr);
   F.setAttributes(WrapperAttrs);
 
-  // Internal destinations keep the original entry's signature and ABI attrs.
+  // Guard stays at the tail of the module (and in .text.unlikely on ELF) so
+  // cold wrapper code never interleaves with hot [F, F.dc_body] pairs.
   Function *Guard = Function::Create(F.getFunctionType(),
                                      GlobalValue::InternalLinkage,
                                      F.getName() + ".dc_guard", M);
+  applyHelperLinkage(*Guard, M, IsWeak, IsELF);
+  if (IsELF)
+    Guard->setSection(".text.unlikely");
   Guard->setCallingConv(F.getCallingConv());
   Guard->setAttributes(WrapperAttrs);
   Guard->addFnAttr("dc.prepared");
 
-  auto *TargetSlot = new GlobalVariable(M, Body->getType(), false,
-                                        GlobalValue::InternalLinkage, Body,
-                                        F.getName() + ".dc_target");
-  TargetSlot->setAlignment(Align);
+  // 1-byte zero-initialized enable flag in .bss (zero PIE relocations).
+  auto *EnabledSlot = new GlobalVariable(M, I8, false,
+                                         GlobalValue::InternalLinkage,
+                                         ConstantInt::get(I8, 0),
+                                         F.getName() + ".dc_enabled");
+  applyHelperLinkage(*EnabledSlot, M, IsWeak, IsELF);
+  EnabledSlot->setAlignment(Align(1));
 
   auto *HooksSlot = new GlobalVariable(
       M, Ptr, false, GlobalValue::InternalLinkage,
       ConstantPointerNull::get(cast<PointerType>(Ptr)),
       F.getName() + ".dc_hooks");
-  HooksSlot->setAlignment(Align);
+  applyHelperLinkage(*HooksSlot, M, IsWeak, IsELF);
+  HooksSlot->setAlignment(PtrAlign);
 
   // Guard: snapshot hooks once on entry, run body, pass same snapshot to exit.
   IRBuilder<> B(BasicBlock::Create(C, "entry", Guard));
@@ -129,23 +162,48 @@ Constant *prepareFunction(Function &F, Constant *Descriptor, StructType *Record,
   B.CreateCall(Exit, {Hooks});
   emitReturn(B, BodyCall);
 
-  // Dispatcher: atomic acquire-load target slot and musttail-call destination.
-  B.SetInsertPoint(BasicBlock::Create(C, "entry", &F));
-  auto *Destination = B.CreateLoad(Body->getType(), TargetSlot, "destination");
-  Destination->setAtomic(AtomicOrdering::Acquire);
-  Destination->setAlignment(TargetSlot->getAlign().value());
+  // Dispatcher: atomic acquire-load 1-byte flag and direct-branch to Body/Guard.
+  BasicBlock *EntryBB = BasicBlock::Create(C, "entry", &F);
+  BasicBlock *FastBB = BasicBlock::Create(C, "fast", &F);
+  BasicBlock *GuardBB = BasicBlock::Create(C, "guarded", &F);
+
+  B.SetInsertPoint(EntryBB);
+  auto *Enabled = B.CreateLoad(I8, EnabledSlot, "enabled");
+  Enabled->setAtomic(AtomicOrdering::Acquire);
+  Enabled->setAlignment(Align(1));
+  auto *IsEnabled = B.CreateICmpNE(Enabled, ConstantInt::get(I8, 0), "is_enabled");
+  MDBuilder MDB(C);
+  B.CreateCondBr(IsEnabled, GuardBB, FastBB,
+                 MDB.createBranchWeights(1, 1000000));
+
   Args.clear();
   for (Argument &A : F.args())
     Args.push_back(&A);
-  auto *Dispatch = B.CreateCall(F.getFunctionType(), Destination, Args);
-  Dispatch->setCallingConv(F.getCallingConv());
-  Dispatch->setAttributes(WrapperAttrs);
-  Dispatch->setTailCallKind(CallInst::TCK_MustTail);
-  emitReturn(B, Dispatch);
+
+  B.SetInsertPoint(FastBB);
+  auto *FastDispatch = B.CreateCall(F.getFunctionType(), Body, Args);
+  FastDispatch->setCallingConv(Body->getCallingConv());
+  FastDispatch->setAttributes(WrapperAttrs);
+  FastDispatch->setTailCallKind(CallInst::TCK_MustTail);
+  emitReturn(B, FastDispatch);
+
+  B.SetInsertPoint(GuardBB);
+  auto *GuardDispatch = B.CreateCall(F.getFunctionType(), Guard, Args);
+  GuardDispatch->setCallingConv(Guard->getCallingConv());
+  GuardDispatch->setAttributes(WrapperAttrs);
+  GuardDispatch->setTailCallKind(CallInst::TCK_MustTail);
+  emitReturn(B, GuardDispatch);
 
   Constant *Name = B.CreateGlobalString(F.getName(), "__dc_name");
   return ConstantStruct::get(Record,
-                             {Name, &F, Body, Guard, TargetSlot, HooksSlot});
+                             {Name, &F, Body, Guard, EnabledSlot, HooksSlot});
+}
+
+bool hasUnsupportedParamAttr(const Function &F) {
+  for (const Argument &A : F.args())
+    if (A.hasByValAttr() || A.hasInAllocaAttr() || A.hasPreallocatedAttr())
+      return true;
+  return false;
 }
 
 class DynamicControlPass : public PassInfoMixin<DynamicControlPass> {
@@ -160,7 +218,8 @@ public:
     SetVector<Function *> Selected;
     for (Function &F : M) {
       if (F.isDeclarationForLinker() || F.isIntrinsic() || F.isVarArg() ||
-          !F.doesNotThrow() || F.hasFnAttribute("dc.prepared"))
+          !F.doesNotThrow() || F.hasFnAttribute("dc.prepared") ||
+          hasUnsupportedParamAttr(F))
         continue;
       if (F.getInstructionCount() < MinInsts)
         continue;
@@ -172,7 +231,7 @@ public:
     LLVMContext &C = M.getContext();
     Type *Ptr = PointerType::getUnqual(C);
     Type *Size = M.getDataLayout().getIntPtrType(C);
-    // runtime/dynamic_control.h: {name, entry, body, guard, target, hooks}.
+    // runtime/dynamic_control.h: {name, entry, body, guard, enabled, hooks}.
     auto *Record = StructType::get(C, {Ptr, Ptr, Ptr, Ptr, Ptr, Ptr});
     auto *TableTy = ArrayType::get(Record, Selected.size());
     auto *Table = new GlobalVariable(M, TableTy, true,

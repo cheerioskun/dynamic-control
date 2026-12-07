@@ -5,8 +5,8 @@
 target datalayout = "e-m:e-p:64:64-i64:64-n8:16:32:64-S128"
 
 ; CHECK: @__dc_functions = internal constant [1 x { ptr, ptr, ptr, ptr, ptr, ptr }]
-; CHECK-SAME: ptr @work, ptr @work.dc_body, ptr @work.dc_guard, ptr @work.dc_target, ptr @work.dc_hooks
-; CHECK: @work.dc_target = internal global ptr @work.dc_body, align 8
+; CHECK-SAME: ptr @work, ptr @work.dc_body, ptr @work.dc_guard, ptr @work.dc_enabled, ptr @work.dc_hooks
+; CHECK: @work.dc_enabled = internal global i8 0, align 1
 ; CHECK: @work.dc_hooks = internal global ptr null, align 8
 ; CHECK: @__dc_module = internal global { ptr, i64, ptr } { ptr @__dc_functions, i64 1, ptr null }
 ; CHECK: @llvm.global_ctors = appending global
@@ -19,12 +19,35 @@ define i64 @tiny(i64 %x) nounwind {
   ret i64 %result
 }
 
+define i64 @byval_skip(ptr byval([16 x i64]) %s) nounwind {
+; CHECK-LABEL: define i64 @byval_skip(
+; CHECK-NOT: byval_skip.dc_enabled
+; CHECK: ret i64
+  %v0 = load i64, ptr %s
+  %v1 = add i64 %v0, 1
+  %v2 = add i64 %v1, 2
+  %v3 = add i64 %v2, 3
+  %v4 = add i64 %v3, 4
+  %v5 = add i64 %v4, 5
+  %v6 = add i64 %v5, 6
+  %v7 = add i64 %v6, 7
+  %v8 = add i64 %v7, 8
+  %v9 = add i64 %v8, 9
+  ret i64 %v9
+}
+
 define i64 @work(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
                  i64 %f, i64 %g, i64 %h, i64 %i, i64 %j) nounwind {
 ; CHECK-LABEL: define i64 @work(
-; CHECK: %destination = load atomic ptr, ptr @work.dc_target acquire, align 8
-; CHECK-NEXT: [[RESULT:%.*]] = musttail call i64 %destination(
-; CHECK-NEXT: ret i64 [[RESULT]]
+; CHECK: %enabled = load atomic i8, ptr @work.dc_enabled acquire, align 1
+; CHECK-NEXT: %is_enabled = icmp ne i8 %enabled, 0
+; CHECK-NEXT: br i1 %is_enabled, label %guarded, label %fast
+; CHECK: fast:
+; CHECK-NEXT: [[FAST:%.*]] = musttail call i64 @work.dc_body(
+; CHECK-NEXT: ret i64 [[FAST]]
+; CHECK: guarded:
+; CHECK-NEXT: [[GUARD:%.*]] = musttail call i64 @work.dc_guard(
+; CHECK-NEXT: ret i64 [[GUARD]]
   %s1 = add i64 %a, %b
   %s2 = add i64 %s1, %c
   %s3 = add i64 %s2, %d
@@ -48,15 +71,17 @@ define i64 @work(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
 ; CHECK: call void @__dc_register_module(ptr @__dc_module)
 
 ; OPT-LABEL: define i64 @tiny(
-; OPT-NOT: tiny.dc_target
+; OPT-NOT: tiny.dc_enabled
 ; OPT-LABEL: define i64 @work(
-; OPT: load atomic ptr, ptr @work.dc_target acquire, align 8
-; OPT: musttail call i64
+; OPT: load atomic i8, ptr @work.dc_enabled acquire, align 1
+; OPT: musttail call i64 @work.dc_body(
+; OPT: musttail call i64 @work.dc_guard(
+; OPT-LABEL: define internal i64 @work.dc_body(
 ; OPT-LABEL: define internal i64 @work.dc_guard(
 ; OPT: call ptr @__dc_enter(
 ; OPT: call i64 @work.dc_body(
 ; OPT: call void @__dc_exit(
 
 ; OFF-NOT: __dc_
-; OFF-NOT: .dc_target
+; OFF-NOT: .dc_enabled
 ; OFF: define i64 @work(

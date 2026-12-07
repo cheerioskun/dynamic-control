@@ -1,9 +1,11 @@
 #include "dynamic_control.h"
 
+#include <cstdint>
 #include <cstring>
 #include <deque>
 #include <mutex>
 #include <type_traits>
+#include <unordered_set>
 
 static_assert(std::is_standard_layout_v<DcHooks>);
 static_assert(std::is_standard_layout_v<DcFunction>);
@@ -12,12 +14,12 @@ static_assert(sizeof(DcFunction) == 6 * sizeof(void *));
 static_assert(offsetof(DcFunction, entry) == sizeof(void *));
 static_assert(offsetof(DcFunction, body) == 2 * sizeof(void *));
 static_assert(offsetof(DcFunction, guard) == 3 * sizeof(void *));
-static_assert(offsetof(DcFunction, target) == 4 * sizeof(void *));
+static_assert(offsetof(DcFunction, enabled) == 4 * sizeof(void *));
 static_assert(offsetof(DcFunction, hooks) == 5 * sizeof(void *));
 static_assert(sizeof(DcModule) == 3 * sizeof(void *));
 static_assert(offsetof(DcModule, count) == sizeof(void *));
 static_assert(offsetof(DcModule, next) == 2 * sizeof(void *));
-static_assert(__atomic_always_lock_free(sizeof(DcEntry), nullptr));
+static_assert(__atomic_always_lock_free(sizeof(uint8_t), nullptr));
 static_assert(__atomic_always_lock_free(sizeof(const DcHooks *), nullptr));
 
 namespace {
@@ -25,7 +27,7 @@ namespace {
 DcModule *modules = nullptr;
 
 // Serializes control-plane updates (dc_enable / dc_disable) so concurrent
-// callers cannot interleave hook-pointer and target-pointer stores.
+// callers cannot interleave hook-pointer and enable-flag stores.
 std::mutex control_mutex;
 
 // Runtime-owned pool of interned DcHooks records. std::deque preserves pointer
@@ -91,9 +93,14 @@ extern "C" const DcFunction *dc_find_by_addr(const void *addr) noexcept {
 extern "C" void dc_for_each(DcVisitor visitor, void *ctx) noexcept {
   if (!visitor)
     return;
+  // Deduplicate COMDAT/linkonce_odr descriptors that resolved to the same entry.
+  std::unordered_set<const void *> seen;
   for (auto *module = modules; module; module = module->next) {
     for (size_t i = 0; i < module->count; ++i) {
-      if (!visitor(&module->functions[i], ctx))
+      const auto *function = &module->functions[i];
+      if (!seen.insert(reinterpret_cast<const void *>(function->entry)).second)
+        continue;
+      if (!visitor(function, ctx))
         return;
     }
   }
@@ -105,12 +112,12 @@ extern "C" void dc_enable(const DcFunction *function, DcHooks hooks) noexcept {
   // Publish hooks before exposing guard so any caller entering guard sees
   // the matching hook pair.
   __atomic_store_n(function->hooks, stored, __ATOMIC_RELEASE);
-  __atomic_store_n(function->target, function->guard, __ATOMIC_RELEASE);
+  __atomic_store_n(function->enabled, uint8_t{1}, __ATOMIC_RELEASE);
 }
 
 extern "C" void dc_disable(const DcFunction *function) noexcept {
   std::lock_guard<std::mutex> lock(control_mutex);
   // Only redirect future entries back to body; leave hooks intact so any
   // caller racing into guard still observes a consistent hook pair.
-  __atomic_store_n(function->target, function->body, __ATOMIC_RELEASE);
+  __atomic_store_n(function->enabled, uint8_t{0}, __ATOMIC_RELEASE);
 }

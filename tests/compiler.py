@@ -132,6 +132,60 @@ def main():
              *flags, ROOT / "tests/targets.cc", "-o",
              output / f"targets-O2-on.{suffix}"], env=min_insts_env)
 
+    # Verify multi-TU linkonce_odr / COMDAT deduplication across both link orders.
+    comdat_h = output / "comdat_test.h"
+    comdat_h.write_text(
+        "#pragma once\n"
+        "#include <cstdint>\n"
+        "template <typename T> __attribute__((noinline)) T comdat_fn(T x) noexcept {\n"
+        "  volatile T v = x; v = v * 3 + 7; v = v ^ (v >> 2); v = v * 5 + 11; return v;\n"
+        "}\n"
+        "uint64_t call_comdat_a(uint64_t x) noexcept;\n"
+        "uint64_t call_comdat_b(uint64_t x) noexcept;\n"
+    )
+    comdat_a = output / "comdat_a.cc"
+    comdat_a.write_text('#include "comdat_test.h"\nuint64_t call_comdat_a(uint64_t x) noexcept { return comdat_fn<uint64_t>(x + 1); }\n')
+    comdat_b = output / "comdat_b.cc"
+    comdat_b.write_text('#include "comdat_test.h"\nuint64_t call_comdat_b(uint64_t x) noexcept { return comdat_fn<uint64_t>(x + 2); }\n')
+    comdat_main = output / "comdat_main.cc"
+    comdat_main.write_text(
+        '#include "comdat_test.h"\n'
+        '#include "dynamic_control.h"\n'
+        '#include <cstdlib>\n'
+        '#include <cstring>\n'
+        'static int g_acq = 0, g_rel = 0;\n'
+        'static void acq(void *) noexcept { ++g_acq; }\n'
+        'static void rel(void *) noexcept { ++g_rel; }\n'
+        'int main() {\n'
+        '  struct State { int count = 0; const char *name = nullptr; } st;\n'
+        '  dc_for_each([](const DcFunction *f, void *ctx) noexcept {\n'
+        '    auto *s = static_cast<State *>(ctx);\n'
+        '    if (std::strstr(f->name, "comdat_fn")) { s->count++; s->name = f->name; }\n'
+        '    return true;\n'
+        '  }, &st);\n'
+        '  if (st.count != 1 || !st.name) std::abort();\n'
+        '  const DcFunction *fn = dc_find(st.name);\n'
+        '  if (!fn) std::abort();\n'
+        '  dc_enable(fn, DcHooks{acq, rel, nullptr});\n'
+        '  volatile uint64_t r1 = call_comdat_a(10);\n'
+        '  volatile uint64_t r2 = call_comdat_b(20);\n'
+        '  (void)r1; (void)r2;\n'
+        '  if (g_acq != 2 || g_rel != 2) std::abort();\n'
+        '  return 0;\n'
+        '}\n'
+    )
+    obj_a = output / "comdat_a.o"
+    obj_b = output / "comdat_b.o"
+    for src, obj in ((comdat_a, obj_a), (comdat_b, obj_b)):
+        run([args.clang, *target_flags, *lto_flags, "-std=c++17", "-O2", "-fno-exceptions",
+             *enable_all_flags, f"-I{output}", "-c", src, "-o", obj], env=min_insts_env)
+    for label, pair in (("ab", (obj_a, obj_b)), ("ba", (obj_b, obj_a))):
+        cexe = output / f"comdat-{label}"
+        run([args.cxx, *target_flags, *lto_flags, *link_flags, "-std=c++17", "-O2", "-pthread",
+             "-Iruntime", f"-I{output}", ROOT / "runtime/dynamic_control.cc", comdat_main,
+             pair[0], pair[1], "-o", cexe])
+        run([cexe])
+
     print("plugin: generalized checks passed")
 
 

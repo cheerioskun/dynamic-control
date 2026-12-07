@@ -29,12 +29,12 @@ int dispatch(int);
 int body(int);
 int guard(int);
 
-DcEntry target = reinterpret_cast<DcEntry>(body);
+uint8_t enabled = 0;
 const DcHooks *active_hooks = nullptr;
 const DcFunction functions[] = {
     {"fixture", reinterpret_cast<DcEntry>(dispatch),
      reinterpret_cast<DcEntry>(body), reinterpret_cast<DcEntry>(guard),
-     &target, &active_hooks},
+     &enabled, &active_hooks},
 };
 DcModule module{functions, 1, nullptr};
 
@@ -57,8 +57,9 @@ int guard(int x) {
 }
 
 int dispatch(int x) {
-  auto destination = __atomic_load_n(&target, __ATOMIC_ACQUIRE);
-  return reinterpret_cast<int (*)(int)>(destination)(x);
+  if (__atomic_load_n(&enabled, __ATOMIC_ACQUIRE))
+    return guard(x);
+  return body(x);
 }
 }
 
