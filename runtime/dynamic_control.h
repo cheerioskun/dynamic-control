@@ -56,7 +56,7 @@ typedef bool (*DcVisitor)(const DcFunction *function, void *ctx);
 
 // Compiler-called runtime entry points.
 void __dc_register_module(DcModule *module) DC_NOEXCEPT;
-const DcHooks *__dc_enter(const DcFunction *function) DC_NOEXCEPT;
+const DcHooks *__dc_enter(const DcHooks *const *hooks_slot) DC_NOEXCEPT;
 void __dc_exit(const DcHooks *hooks) DC_NOEXCEPT;
 
 // Discovery API. Call after startup registration. Handles live until exit.

@@ -82,7 +82,7 @@ void applyHelperLinkage(GlobalObject &GO, Module &M, bool IsWeak, bool IsELF) {
   GO.setDLLStorageClass(GlobalValue::DefaultStorageClass);
 }
 
-Constant *prepareFunction(Function &F, Constant *Descriptor, StructType *Record,
+Constant *prepareFunction(Function &F, StructType *Record,
                           FunctionCallee Enter, FunctionCallee Exit) {
   Module &M = *F.getParent();
   LLVMContext &C = M.getContext();
@@ -153,26 +153,31 @@ Constant *prepareFunction(Function &F, Constant *Descriptor, StructType *Record,
   applyHelperLinkage(*HooksSlot, M, IsWeak, IsELF);
   HooksSlot->setAlignment(PtrAlign);
 
-  // Guard: snapshot hooks once on entry, run body, pass same snapshot to exit.
+  // Guard: snapshot hooks directly from HooksSlot on entry (avoiding cold
+  // DcFunction descriptor loads), run body, pass same snapshot to exit.
   IRBuilder<> B(BasicBlock::Create(C, "entry", Guard));
-  auto *Hooks = B.CreateCall(Enter, {Descriptor}, "hooks");
+  auto *Hooks = B.CreateCall(Enter, {HooksSlot}, "hooks");
   SmallVector<Value *> Args;
   for (Argument &A : Guard->args())
     Args.push_back(&A);
   auto *BodyCall = B.CreateCall(Body, Args);
   BodyCall->setCallingConv(Body->getCallingConv());
   BodyCall->setAttributes(Body->getAttributes());
-  B.CreateCall(Exit, {Hooks});
+  auto *ExitCall = B.CreateCall(Exit, {Hooks});
+  if (BodyCall->getType()->isVoidTy())
+    ExitCall->setTailCall();
   emitReturn(B, BodyCall);
 
-  // Dispatcher: atomic acquire-load 1-byte flag and direct-branch to Body/Guard.
+  // Dispatcher: relaxed 1-byte load so the disabled fast path pays no acquire
+  // barrier (and fuses adrp+ldrb on ARM64); __dc_enter issues fence(acquire)
+  // before loading hooks on the guarded path.
   BasicBlock *EntryBB = BasicBlock::Create(C, "entry", &F);
   BasicBlock *FastBB = BasicBlock::Create(C, "fast", &F);
   BasicBlock *GuardBB = BasicBlock::Create(C, "guarded", &F);
 
   B.SetInsertPoint(EntryBB);
   auto *Enabled = B.CreateLoad(I8, EnabledSlot, "enabled");
-  Enabled->setAtomic(AtomicOrdering::Acquire);
+  Enabled->setAtomic(AtomicOrdering::Monotonic);
   Enabled->setAlignment(Align(1));
   auto *IsEnabled = B.CreateICmpNE(Enabled, ConstantInt::get(I8, 0), "is_enabled");
   MDBuilder MDB(C);
@@ -250,11 +255,7 @@ public:
 
     SmallVector<Constant *> Records;
     for (Function *F : Selected) {
-      Constant *Index[] = {ConstantInt::get(Size, 0),
-                           ConstantInt::get(Size, Records.size())};
-      Constant *Descriptor =
-          ConstantExpr::getInBoundsGetElementPtr(TableTy, Table, Index);
-      Records.push_back(prepareFunction(*F, Descriptor, Record, Enter, Exit));
+      Records.push_back(prepareFunction(*F, Record, Enter, Exit));
       F->addFnAttr("dc.prepared");
     }
     Table->setInitializer(ConstantArray::get(TableTy, Records));

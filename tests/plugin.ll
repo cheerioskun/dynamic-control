@@ -39,7 +39,7 @@ define i64 @byval_skip(ptr byval([16 x i64]) %s) nounwind {
 define i64 @work(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
                  i64 %f, i64 %g, i64 %h, i64 %i, i64 %j) nounwind {
 ; CHECK-LABEL: define i64 @work(
-; CHECK: %enabled = load atomic i8, ptr @work.dc_enabled acquire, align 1
+; CHECK: %enabled = load atomic i8, ptr @work.dc_enabled monotonic, align 1
 ; CHECK-NEXT: %is_enabled = icmp ne i8 %enabled, 0
 ; CHECK-NEXT: br i1 %is_enabled, label %guarded, label %fast
 ; CHECK: fast:
@@ -63,7 +63,7 @@ define i64 @work(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
 ; CHECK-LABEL: define internal i64 @work.dc_body(
 ; CHECK: ret i64
 ; CHECK-LABEL: define internal i64 @work.dc_guard(
-; CHECK: %hooks = call ptr @__dc_enter(ptr @__dc_functions)
+; CHECK: %hooks = call ptr @__dc_enter(ptr @work.dc_hooks)
 ; CHECK-NEXT: [[BODY:%.*]] = call i64 @work.dc_body(
 ; CHECK-NEXT: call void @__dc_exit(ptr %hooks)
 ; CHECK-NEXT: ret i64 [[BODY]]
@@ -73,7 +73,7 @@ define i64 @work(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
 ; OPT-LABEL: define i64 @tiny(
 ; OPT-NOT: tiny.dc_enabled
 ; OPT-LABEL: define i64 @work(
-; OPT: load atomic i8, ptr @work.dc_enabled acquire, align 1
+; OPT: load atomic i8, ptr @work.dc_enabled monotonic, align 1
 ; OPT: musttail call i64 @work.dc_body(
 ; OPT: musttail call i64 @work.dc_guard(
 ; OPT-LABEL: define internal i64 @work.dc_body(

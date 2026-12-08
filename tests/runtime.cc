@@ -50,14 +50,14 @@ int body(int x) {
 }
 
 int guard(int x) {
-  const DcHooks *h = __dc_enter(functions);
+  const DcHooks *h = __dc_enter(&active_hooks);
   int result = body(x);
   __dc_exit(h);
   return result;
 }
 
 int dispatch(int x) {
-  if (__atomic_load_n(&enabled, __ATOMIC_ACQUIRE))
+  if (__atomic_load_n(&enabled, __ATOMIC_RELAXED))
     return guard(x);
   return body(x);
 }

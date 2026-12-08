@@ -31,12 +31,12 @@ At the end of per-file optimization (`OptimizerLastEP`, before LTO), the pass
 instruments every eligible definition with at least `-dc-min-insts` IR
 instructions (default **10**, configurable via `-mllvm -dc-min-insts=N`):
 
-- `foo` acquire-loads its 1-byte `.bss` flag (`foo.dc_enabled`) and
-  `musttail`-branches directly to adjacent `foo.dc_body` (disabled fast path)
-  or cold `.text.unlikely` `foo.dc_guard` (hooked path).
-- `foo.dc_guard` calls `__dc_enter(desc)` to snapshot `foo.dc_hooks` and run
-  `acquire(ctx)`, invokes `foo.dc_body`, and passes the same snapshot to
-  `__dc_exit(h)` to run `release(ctx)`.
+- `foo` loads its 1-byte `.bss` flag (`foo.dc_enabled`) with relaxed ordering
+  and `musttail`-branches directly to adjacent `foo.dc_body` (disabled fast
+  path) or cold `.text.unlikely` `foo.dc_guard` (hooked path).
+- `foo.dc_guard` calls `__dc_enter(&foo.dc_hooks)` (acquire fence + snapshot
+  of `foo.dc_hooks` + `acquire(ctx)`), invokes `foo.dc_body`, and passes the
+  same snapshot to `__dc_exit(h)` to run `release(ctx)`.
 - Each module registers a static `{name, entry, body, guard, enabled, hooks}`
   table via a module constructor. Current assumptions: fixed-arity,
   non-throwing functions (`-fno-exceptions`), 64-bit pointers, no

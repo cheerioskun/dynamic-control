@@ -50,8 +50,11 @@ extern "C" void __dc_register_module(DcModule *module) noexcept {
   modules = module;
 }
 
-extern "C" const DcHooks *__dc_enter(const DcFunction *function) noexcept {
-  const DcHooks *hooks = __atomic_load_n(function->hooks, __ATOMIC_ACQUIRE);
+extern "C" const DcHooks *__dc_enter(const DcHooks *const *hooks_slot) noexcept {
+  // Pairs with dc_enable()'s release store to enabled when the dispatcher's
+  // relaxed load observed 1, ensuring hooks_slot and *hooks are visible.
+  __atomic_thread_fence(__ATOMIC_ACQUIRE);
+  const DcHooks *hooks = __atomic_load_n(hooks_slot, __ATOMIC_ACQUIRE);
   if (hooks && hooks->acquire)
     hooks->acquire(hooks->ctx);
   return hooks;
