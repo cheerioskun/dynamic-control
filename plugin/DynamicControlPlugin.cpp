@@ -42,18 +42,32 @@ unsigned getMinInsts() {
   return DcMinInsts;
 }
 
-// Keep parameter/return contracts, but do not copy pure/nosync/willreturn/etc.
-// The dispatcher reads a mutable flag; the guard calls arbitrary runtime code.
+// Keep parameter/return contracts and safe codegen/unwinding attributes,
+// but do not copy pure/nosync/willreturn/etc. The dispatcher reads a mutable
+// flag; the guard calls arbitrary runtime code.
 AttributeList wrapperAttributes(Function &F) {
   LLVMContext &C = F.getContext();
   SmallVector<AttributeSet> Args;
   for (Argument &A : F.args())
     Args.push_back(F.getAttributes().getParamAttrs(A.getArgNo()));
-  return AttributeList::get(
-      C,
-      AttributeSet::get(C, {Attribute::get(C, Attribute::NoInline),
-                            Attribute::get(C, Attribute::NoUnwind)}),
-      F.getAttributes().getRetAttrs(), Args);
+  AttrBuilder FnAttrs(C);
+  FnAttrs.addAttribute(Attribute::NoInline);
+  FnAttrs.addAttribute(Attribute::NoUnwind);
+  for (Attribute::AttrKind AK :
+       {Attribute::UWTable, Attribute::NoRedZone, Attribute::StackProtect,
+        Attribute::StackProtectStrong, Attribute::StackProtectReq}) {
+    if (F.hasFnAttribute(AK))
+      FnAttrs.addAttribute(F.getFnAttribute(AK));
+  }
+  for (StringRef Key :
+       {"frame-pointer", "target-cpu", "target-features", "tune-cpu",
+        "sign-return-address", "sign-return-address-key",
+        "branch-target-enforcement"}) {
+    if (F.hasFnAttribute(Key))
+      FnAttrs.addAttribute(F.getFnAttribute(Key));
+  }
+  return AttributeList::get(C, AttributeSet::get(C, FnAttrs),
+                            F.getAttributes().getRetAttrs(), Args);
 }
 
 void emitReturn(IRBuilder<> &B, CallInst *Call) {
@@ -214,6 +228,19 @@ bool hasUnsupportedParamAttr(const Function &F) {
   return false;
 }
 
+bool hasBlockAddressUser(const Function &F) {
+  for (const BasicBlock &BB : F)
+    if (BB.hasAddressTaken())
+      return true;
+  return false;
+}
+
+bool isRuntimeSymbol(StringRef Name) {
+  return Name.starts_with("__dc_") || Name == "dc_find" ||
+         Name == "dc_find_by_addr" || Name == "dc_for_each" ||
+         Name == "dc_enable" || Name == "dc_disable";
+}
+
 class DynamicControlPass : public PassInfoMixin<DynamicControlPass> {
 public:
   static bool isRequired() { return true; }
@@ -227,7 +254,8 @@ public:
     for (Function &F : M) {
       if (F.isDeclarationForLinker() || F.isIntrinsic() || F.isVarArg() ||
           !F.doesNotThrow() || F.hasFnAttribute("dc.prepared") ||
-          hasUnsupportedParamAttr(F))
+          F.hasFnAttribute(Attribute::Naked) || hasUnsupportedParamAttr(F) ||
+          hasBlockAddressUser(F) || isRuntimeSymbol(F.getName()))
         continue;
       if (F.getInstructionCount() < MinInsts)
         continue;
@@ -299,10 +327,7 @@ extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
             PB.registerOptimizerLastEPCallback(
 #if LLVM_VERSION_MAJOR >= 20
                 [](ModulePassManager &MPM, OptimizationLevel,
-                   ThinOrFullLTOPhase Phase) {
-                  if (Phase == ThinOrFullLTOPhase::FullLTOPostLink ||
-                      Phase == ThinOrFullLTOPhase::ThinLTOPostLink)
-                    return;
+                   ThinOrFullLTOPhase) {
                   MPM.addPass(DynamicControlPass());
                 }
 #else
@@ -311,5 +336,9 @@ extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
                 }
 #endif
             );
+            PB.registerFullLinkTimeOptimizationLastEPCallback(
+                [](ModulePassManager &MPM, OptimizationLevel) {
+                  MPM.addPass(DynamicControlPass());
+                });
           }};
 }

@@ -27,9 +27,9 @@ patching.
 
 ![dynamic-control v2 architecture](assets/architecture.svg)
 
-At the end of per-file optimization (`OptimizerLastEP`, before LTO), the pass
-instruments every eligible definition with at least `-dc-min-insts` IR
-instructions (default **10**, configurable via `-mllvm -dc-min-insts=N`):
+At the end of per-file optimization (`OptimizerLastEP`, or at LTO PostLink via
+`-Wl,--load-pass-plugin=...` with `lld`), the pass instruments every eligible
+definition with at least `DC_MIN_INSTS` IR instructions (default **10**):
 
 - `foo` loads its 1-byte `.bss` flag (`foo.dc_enabled`) with relaxed ordering
   and `musttail`-branches directly to adjacent `foo.dc_body` (disabled fast
@@ -40,12 +40,15 @@ instructions (default **10**, configurable via `-mllvm -dc-min-insts=N`):
 - Each module registers a static `{name, entry, body, guard, enabled, hooks}`
   table via a module constructor. Current assumptions: fixed-arity,
   non-throwing functions (`-fno-exceptions`), 64-bit pointers, no
-  `byval`/`inalloca`/`preallocated` params, and modules remaining loaded.
+  `byval`/`inalloca`/`preallocated` params, no computed-goto (`blockaddress`)
+  tables, and modules remaining loaded.
 
 ## Discover and toggle functions
 
 Compile targets with `-fpass-plugin=build/plugin/DynamicControlPlugin.so`
-(Full LTO and ThinLTO supported; tune threshold with `-mllvm -dc-min-insts=N`):
+(override the threshold with `DC_MIN_INSTS=N`; for ThinLTO/FullLTO with `lld`,
+load at link time via `-Wl,--load-pass-plugin=...` to preserve cross-TU
+inlining):
 
 ```cpp
 #include "dynamic_control.h"

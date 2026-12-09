@@ -186,6 +186,105 @@ def main():
              pair[0], pair[1], "-o", cexe])
         run([cexe])
 
+    # Verify computed-goto (blockaddress) functions are skipped safely and
+    # -fno-omit-frame-pointer / uwtable unwinding stays intact inside hooks.
+    safety_cc = output / "safety_test.cc"
+    safety_cc.write_text(
+        '#include "dynamic_control.h"\n'
+        '#include <cstdint>\n'
+        '#include <cstdlib>\n'
+        '#include <execinfo.h>\n'
+        'static int g_bt = 0;\n'
+        'static void hook_bt(void *) noexcept {\n'
+        '  void *buf[16];\n'
+        '  g_bt = backtrace(buf, 16);\n'
+        '}\n'
+        'extern "C" __attribute__((noinline)) uint64_t cg_eval(const uint8_t *ops, int n) noexcept {\n'
+        '  static const void *dispatch[] = { &&op_add, &&op_mul, &&op_done };\n'
+        '  uint64_t acc = 1; int i = 0;\n'
+        '  goto *dispatch[ops[i]];\n'
+        'op_add: acc += (uint64_t)(i + 7); if (++i >= n) goto op_done; goto *dispatch[ops[i]];\n'
+        'op_mul: acc = acc * 3 + 5; if (++i >= n) goto op_done; goto *dispatch[ops[i]];\n'
+        'op_done: return acc;\n'
+        '}\n'
+        'extern "C" __attribute__((noinline)) uint64_t leaf_fn(uint64_t x) noexcept {\n'
+        '  volatile uint64_t v = x; v = v * 3 + 7; v ^= v >> 2; v = v * 5 + 11; return v;\n'
+        '}\n'
+        'extern "C" __attribute__((noinline)) uint64_t mid_fn(uint64_t x) noexcept {\n'
+        '  volatile uint64_t y = leaf_fn(x + 1); return y + 1;\n'
+        '}\n'
+        'int main() {\n'
+        '  uint8_t prog[] = {0, 1, 0, 1, 2};\n'
+        '  if (cg_eval(prog, 5) != 119) std::abort();\n'
+        '  if (dc_find("cg_eval") != nullptr) std::abort();\n'
+        '  const DcFunction *fn = dc_find("leaf_fn");\n'
+        '  if (!fn) std::abort();\n'
+        '  dc_enable(fn, DcHooks{hook_bt, nullptr, nullptr});\n'
+        '  volatile uint64_t r = mid_fn(41); (void)r;\n'
+        '  if (g_bt < 5) std::abort();\n'
+        '  return 0;\n'
+        '}\n'
+    )
+    safety_obj = output / "safety_test.o"
+    safety_exe = output / "safety_test"
+    run([args.clang, *target_flags, *lto_flags, "-std=c++17", "-O2",
+         "-fno-exceptions", "-fno-omit-frame-pointer", *enable_all_flags,
+         "-Iruntime", "-c", safety_cc, "-o", safety_obj], env=min_insts_env)
+    run([args.cxx, *target_flags, *lto_flags, *link_flags, "-std=c++17", "-O2",
+         "-fno-omit-frame-pointer", "-pthread", "-Iruntime",
+         ROOT / "runtime/dynamic_control.cc", safety_obj, "-o", safety_exe])
+    run([safety_exe])
+
+    # On Linux LTO with lld, verify PostLink plugin loading (-Wl,--load-pass-plugin):
+    # cross-TU helpers inline normally before instrumentation, and surviving
+    # functions are registered and hookable at runtime (runtime stays non-LTO).
+    if args.lto and platform.system() == "Linux":
+        rt_obj = output / "dynamic_control-nolto.o"
+        run([args.clang, *target_flags, "-std=c++17", "-O2", "-Iruntime",
+             "-c", ROOT / "runtime/dynamic_control.cc", "-o", rt_obj])
+        pl_helper = output / "postlink_helper.cc"
+        pl_helper.write_text(
+            "#include <cstdint>\n"
+            "uint64_t inlineable_helper(uint64_t x) noexcept {\n"
+            "  x ^= x >> 12; x ^= x << 25; x ^= x >> 27; return x * 0x9e3779b9ULL + 1;\n"
+            "}\n"
+            'extern "C" __attribute__((noinline)) uint64_t kept_target(uint64_t x) noexcept {\n'
+            "  volatile uint64_t v = x; v = v * 3 + 7; v ^= v >> 2; v = v * 5 + 11; return v;\n"
+            "}\n"
+        )
+        pl_main = output / "postlink_main.cc"
+        pl_main.write_text(
+            '#include "dynamic_control.h"\n'
+            "#include <cstdint>\n"
+            "#include <cstdlib>\n"
+            "uint64_t inlineable_helper(uint64_t x) noexcept;\n"
+            'extern "C" uint64_t kept_target(uint64_t x) noexcept;\n'
+            "static int g_acq = 0, g_rel = 0;\n"
+            "static void acq(void *) noexcept { ++g_acq; }\n"
+            "static void rel(void *) noexcept { ++g_rel; }\n"
+            "int main() {\n"
+            "  const DcFunction *fn = dc_find(\"kept_target\");\n"
+            "  if (!fn) std::abort();\n"
+            "  dc_enable(fn, DcHooks{acq, rel, nullptr});\n"
+            "  volatile uint64_t r = kept_target(inlineable_helper(42));\n"
+            "  (void)r;\n"
+            "  if (g_acq != 1 || g_rel != 1) std::abort();\n"
+            "  return 0;\n"
+            "}\n"
+        )
+        pl_h_obj = output / f"postlink_helper-{args.lto}.o"
+        pl_m_obj = output / f"postlink_main-{args.lto}.o"
+        run([args.clang, *target_flags, *lto_flags, "-std=c++17", "-O2",
+             "-fno-exceptions", "-c", pl_helper, "-o", pl_h_obj])
+        run([args.clang, *target_flags, *lto_flags, "-std=c++17", "-O2",
+             "-fno-exceptions", "-Iruntime", "-c", pl_main, "-o", pl_m_obj])
+        post_exe = output / f"postlink-{args.lto}"
+        run([args.cxx, *target_flags, *lto_flags, *link_flags,
+             f"-Wl,--load-pass-plugin={plugin}",
+             "-pthread", rt_obj, pl_m_obj, pl_h_obj, "-o", post_exe],
+            env=min_insts_env)
+        run([post_exe])
+
     print("plugin: generalized checks passed")
 
 

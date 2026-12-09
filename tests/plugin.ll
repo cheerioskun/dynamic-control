@@ -36,9 +36,33 @@ define i64 @byval_skip(ptr byval([16 x i64]) %s) nounwind {
   ret i64 %v9
 }
 
+@cg_table = internal constant [2 x ptr] [ptr blockaddress(@computed_goto, %l0), ptr blockaddress(@computed_goto, %l1)]
+
+define i64 @computed_goto(i64 %idx, i64 %x) nounwind {
+; CHECK-LABEL: define i64 @computed_goto(
+; CHECK-NOT: computed_goto.dc_enabled
+; CHECK: indirectbr
+  %p = getelementptr inbounds [2 x ptr], ptr @cg_table, i64 0, i64 %idx
+  %addr = load ptr, ptr %p
+  indirectbr ptr %addr, [label %l0, label %l1]
+l0:
+  %a1 = add i64 %x, 1
+  %a2 = add i64 %a1, 2
+  %a3 = add i64 %a2, 3
+  %a4 = add i64 %a3, 4
+  %a5 = add i64 %a4, 5
+  %a6 = add i64 %a5, 6
+  %a7 = add i64 %a6, 7
+  ret i64 %a7
+l1:
+  %b1 = mul i64 %x, 3
+  ret i64 %b1
+}
+
 define i64 @work(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
-                 i64 %f, i64 %g, i64 %h, i64 %i, i64 %j) nounwind {
+                 i64 %f, i64 %g, i64 %h, i64 %i, i64 %j) nounwind uwtable "frame-pointer"="all" {
 ; CHECK-LABEL: define i64 @work(
+; CHECK-SAME: #[[WATTR:[0-9]+]]
 ; CHECK: %enabled = load atomic i8, ptr @work.dc_enabled monotonic, align 1
 ; CHECK-NEXT: %is_enabled = icmp ne i8 %enabled, 0
 ; CHECK-NEXT: br i1 %is_enabled, label %guarded, label %fast
@@ -63,12 +87,14 @@ define i64 @work(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
 ; CHECK-LABEL: define internal i64 @work.dc_body(
 ; CHECK: ret i64
 ; CHECK-LABEL: define internal i64 @work.dc_guard(
+; CHECK-SAME: #[[WATTR]]
 ; CHECK: %hooks = call ptr @__dc_enter(ptr @work.dc_hooks)
 ; CHECK-NEXT: [[BODY:%.*]] = call i64 @work.dc_body(
 ; CHECK-NEXT: call void @__dc_exit(ptr %hooks)
 ; CHECK-NEXT: ret i64 [[BODY]]
 ; CHECK-LABEL: define internal void @__dc_init(
 ; CHECK: call void @__dc_register_module(ptr @__dc_module)
+; CHECK: attributes #[[WATTR]] = { {{.*}}uwtable{{.*}}"frame-pointer"="all"{{.*}} }
 
 ; OPT-LABEL: define i64 @tiny(
 ; OPT-NOT: tiny.dc_enabled
