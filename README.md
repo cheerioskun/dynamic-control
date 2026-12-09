@@ -38,9 +38,12 @@ definition with at least `DC_MIN_INSTS` IR instructions (default **10**):
   of `foo.dc_hooks` + `acquire(ctx)`), invokes `foo.dc_body`, and passes the
   same snapshot to `__dc_exit(h)` to run `release(ctx)`.
 - Each module registers a static `{name, entry, body, guard, enabled, hooks}`
-  table via a module constructor. Current assumptions: fixed-arity,
-  non-throwing functions (`-fno-exceptions`), 64-bit pointers, no
-  `byval`/`inalloca`/`preallocated` params, no computed-goto (`blockaddress`)
+  table via a module constructor. Potentially-throwing C++ functions use
+  `invoke` + cleanup `landingpad` inside `dc_guard` (preserving 0-tear pairing
+  when the body throws, and skipping body/`__dc_exit` when `acquire` throws);
+  `nounwind` functions keep plain calls with zero unwind overhead. Current
+  assumptions: fixed-arity, 64-bit pointers, landingpad-based EH (non-MSVC),
+  no `byval`/`inalloca`/`preallocated` params, no computed-goto (`blockaddress`)
   tables, and modules remaining loaded.
 
 ## Discover and toggle functions

@@ -235,6 +235,119 @@ def main():
          ROOT / "runtime/dynamic_control.cc", safety_obj, "-o", safety_exe])
     run([safety_exe])
 
+    # Verify C++ exception handling (invoke + cleanup landingpad):
+    # - body throws -> __dc_exit still runs (0 permit tears), RAII cleans up
+    # - acquire throws (load shedding) -> body & __dc_exit skipped, outer
+    #   guarded caller's landingpad still runs its __dc_exit cleanly
+    # - disabled throwing function unwinds cleanly through musttail fast path
+    eh_targets = output / "eh_targets.cc"
+    eh_targets.write_text(
+        '#include <cstdint>\n'
+        '#include <stdexcept>\n'
+        'struct ShedException { int code; };\n'
+        'extern int g_raii_destroyed;\n'
+        'extern int g_inner_body_runs;\n'
+        'struct RaiiGuard {\n'
+        '  ~RaiiGuard() { ++g_raii_destroyed; }\n'
+        '};\n'
+        'extern "C" __attribute__((noinline)) uint64_t eh_inner(uint64_t x, bool should_throw) {\n'
+        '  RaiiGuard guard;\n'
+        '  ++g_inner_body_runs;\n'
+        '  volatile uint64_t v = x; v = v * 3 + 7; v ^= v >> 2; v = v * 5 + 11;\n'
+        '  if (should_throw) throw std::runtime_error("body_boom");\n'
+        '  return v;\n'
+        '}\n'
+        'extern "C" __attribute__((noinline)) void eh_void_throw(bool should_throw) {\n'
+        '  RaiiGuard guard;\n'
+        '  volatile int k = 1; k = k * 3 + 7; k ^= k >> 1; (void)k;\n'
+        '  if (should_throw) throw std::runtime_error("void_boom");\n'
+        '}\n'
+        'extern "C" __attribute__((noinline)) uint64_t eh_outer(uint64_t x, bool should_throw) {\n'
+        '  RaiiGuard guard;\n'
+        '  volatile uint64_t v = eh_inner(x + 1, should_throw);\n'
+        '  return v + 1;\n'
+        '}\n'
+    )
+    eh_main = output / "eh_main.cc"
+    eh_main.write_text(
+        '#include "dynamic_control.h"\n'
+        '#include <cstdint>\n'
+        '#include <cstdlib>\n'
+        '#include <cstring>\n'
+        '#include <stdexcept>\n'
+        'struct ShedException { int code; };\n'
+        'int g_raii_destroyed = 0;\n'
+        'int g_inner_body_runs = 0;\n'
+        'extern "C" uint64_t eh_inner(uint64_t x, bool should_throw);\n'
+        'extern "C" void eh_void_throw(bool should_throw);\n'
+        'extern "C" uint64_t eh_outer(uint64_t x, bool should_throw);\n'
+        'struct HookCounters { int acq = 0; int rel = 0; bool shed = false; };\n'
+        'static void hook_acq(void *ctx) {\n'
+        '  auto *c = static_cast<HookCounters *>(ctx);\n'
+        '  if (c->shed) throw ShedException{429};\n'
+        '  ++c->acq;\n'
+        '}\n'
+        'static void hook_rel(void *ctx) noexcept {\n'
+        '  ++static_cast<HookCounters *>(ctx)->rel;\n'
+        '}\n'
+        'static void check(bool ok) { if (!ok) std::abort(); }\n'
+        'int main() {\n'
+        '  const DcFunction *fn_inner = dc_find("eh_inner");\n'
+        '  const DcFunction *fn_outer = dc_find("eh_outer");\n'
+        '  const DcFunction *fn_void = dc_find("eh_void_throw");\n'
+        '  check(fn_inner && fn_outer && fn_void);\n'
+        '  // 1) Disabled throwing function unwinds cleanly via fast musttail.\n'
+        '  bool caught = false;\n'
+        '  try { eh_outer(10, true); } catch (const std::runtime_error &e) {\n'
+        '    caught = std::strcmp(e.what(), "body_boom") == 0;\n'
+        '  }\n'
+        '  check(caught && g_raii_destroyed == 2 && g_inner_body_runs == 1);\n'
+        '  // 2) Enabled outer + inner: normal return runs paired hooks.\n'
+        '  HookCounters oc, ic, vc;\n'
+        '  dc_enable(fn_outer, DcHooks{hook_acq, hook_rel, &oc});\n'
+        '  dc_enable(fn_inner, DcHooks{hook_acq, hook_rel, &ic});\n'
+        '  dc_enable(fn_void, DcHooks{hook_acq, hook_rel, &vc});\n'
+        '  (void)eh_outer(10, false);\n'
+        '  check(oc.acq == 1 && oc.rel == 1 && ic.acq == 1 && ic.rel == 1);\n'
+        '  // 3) Enabled outer + inner: inner body throws -> both release via lpad.\n'
+        '  caught = false;\n'
+        '  try { eh_outer(10, true); } catch (const std::runtime_error &e) {\n'
+        '    caught = std::strcmp(e.what(), "body_boom") == 0;\n'
+        '  }\n'
+        '  check(caught && oc.acq == 2 && oc.rel == 2 && ic.acq == 2 && ic.rel == 2);\n'
+        '  // 4) Void throwing function releases via lpad.\n'
+        '  caught = false;\n'
+        '  try { eh_void_throw(true); } catch (const std::runtime_error &e) {\n'
+        '    caught = std::strcmp(e.what(), "void_boom") == 0;\n'
+        '  }\n'
+        '  check(caught && vc.acq == 1 && vc.rel == 1);\n'
+        '  // 5) inner acquire throws ShedException -> inner skips body & release,\n'
+        '  //    outer landingpad still releases outer!\n'
+        '  ic.shed = true;\n'
+        '  int body_before = g_inner_body_runs;\n'
+        '  int raii_before = g_raii_destroyed;\n'
+        '  int shed_code = 0;\n'
+        '  try { eh_outer(10, false); } catch (const ShedException &s) {\n'
+        '    shed_code = s.code;\n'
+        '  }\n'
+        '  check(shed_code == 429);\n'
+        '  check(g_inner_body_runs == body_before);\n'
+        '  check(g_raii_destroyed == raii_before + 1); // outer RaiiGuard only\n'
+        '  check(ic.acq == 2 && ic.rel == 2);          // inner neither acq nor rel\n'
+        '  check(oc.acq == 3 && oc.rel == 3);          // outer released cleanly!\n'
+        '  return 0;\n'
+        '}\n'
+    )
+    for level in (0, 2):
+        eh_obj = output / f"eh_targets-O{level}.o"
+        eh_exe = output / f"eh_test-O{level}"
+        run([args.clang, *target_flags, *lto_flags, "-std=c++17", f"-O{level}",
+             *enable_all_flags, "-c", eh_targets, "-o", eh_obj], env=min_insts_env)
+        run([args.cxx, *target_flags, *lto_flags, *link_flags, "-std=c++17",
+             "-O2", "-pthread", "-Iruntime", ROOT / "runtime/dynamic_control.cc",
+             eh_main, eh_obj, "-o", eh_exe])
+        run([eh_exe])
+
     # On Linux LTO with lld, verify PostLink plugin loading (-Wl,--load-pass-plugin):
     # cross-TU helpers inline normally before instrumentation, and surviving
     # functions are registered and hookable at runtime (runtime stays non-LTO).

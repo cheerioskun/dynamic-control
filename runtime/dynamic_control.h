@@ -55,8 +55,10 @@ typedef struct DcModule {
 typedef bool (*DcVisitor)(const DcFunction *function, void *ctx);
 
 // Compiler-called runtime entry points.
+// __dc_enter may propagate an exception thrown by hooks.acquire (e.g., load
+// shedding on an exception-enabled target); __dc_exit must not throw.
 void __dc_register_module(DcModule *module) DC_NOEXCEPT;
-const DcHooks *__dc_enter(const DcHooks *const *hooks_slot) DC_NOEXCEPT;
+const DcHooks *__dc_enter(const DcHooks *const *hooks_slot);
 void __dc_exit(const DcHooks *hooks) DC_NOEXCEPT;
 
 // Discovery API. Call after startup registration. Handles live until exit.

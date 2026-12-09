@@ -4,12 +4,17 @@
 
 target datalayout = "e-m:e-p:64:64-i64:64-n8:16:32:64-S128"
 
-; CHECK: @__dc_functions = internal constant [1 x { ptr, ptr, ptr, ptr, ptr, ptr }]
+; CHECK: @__dc_functions = internal constant [2 x { ptr, ptr, ptr, ptr, ptr, ptr }]
 ; CHECK-SAME: ptr @work, ptr @work.dc_body, ptr @work.dc_guard, ptr @work.dc_enabled, ptr @work.dc_hooks
+; CHECK-SAME: ptr @may_throw, ptr @may_throw.dc_body, ptr @may_throw.dc_guard, ptr @may_throw.dc_enabled, ptr @may_throw.dc_hooks
 ; CHECK: @work.dc_enabled = internal global i8 0{{(, section "\.bss\.dc_enabled")?}}, align 1
 ; CHECK: @work.dc_hooks = internal global ptr null, align 8
-; CHECK: @__dc_module = internal global { ptr, i64, ptr } { ptr @__dc_functions, i64 1, ptr null }
+; CHECK: @may_throw.dc_enabled = internal global i8 0{{(, section "\.bss\.dc_enabled")?}}, align 1
+; CHECK: @may_throw.dc_hooks = internal global ptr null, align 8
+; CHECK: @__dc_module = internal global { ptr, i64, ptr } { ptr @__dc_functions, i64 2, ptr null }
 ; CHECK: @llvm.global_ctors = appending global
+
+declare i64 @ext_may_throw(i64)
 
 define i64 @tiny(i64 %x) nounwind {
 ; CHECK-LABEL: define i64 @tiny(
@@ -86,12 +91,53 @@ define i64 @work(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
 
 ; CHECK-LABEL: define internal i64 @work.dc_body(
 ; CHECK: ret i64
+
+define i64 @may_throw(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
+                      i64 %f, i64 %g, i64 %h, i64 %i) uwtable {
+; CHECK-LABEL: define i64 @may_throw(
+; CHECK-NOT: personality
+; CHECK: %enabled = load atomic i8, ptr @may_throw.dc_enabled monotonic, align 1
+; CHECK-NEXT: %is_enabled = icmp ne i8 %enabled, 0
+; CHECK-NEXT: br i1 %is_enabled, label %guarded, label %fast
+; CHECK: fast:
+; CHECK-NEXT: [[MT_FAST:%.*]] = musttail call i64 @may_throw.dc_body(
+; CHECK-NEXT: ret i64 [[MT_FAST]]
+; CHECK: guarded:
+; CHECK-NEXT: [[MT_GUARD:%.*]] = musttail call i64 @may_throw.dc_guard(
+; CHECK-NEXT: ret i64 [[MT_GUARD]]
+  %v0 = call i64 @ext_may_throw(i64 %a)
+  %v1 = add i64 %v0, %b
+  %v2 = add i64 %v1, %c
+  %v3 = add i64 %v2, %d
+  %v4 = add i64 %v3, %e
+  %v5 = add i64 %v4, %f
+  %v6 = add i64 %v5, %g
+  %v7 = add i64 %v6, %h
+  %v8 = add i64 %v7, %i
+  ret i64 %v8
+}
+
+; CHECK-LABEL: define internal i64 @may_throw.dc_body(
+; CHECK: ret i64
 ; CHECK-LABEL: define internal i64 @work.dc_guard(
 ; CHECK-SAME: #[[WATTR]]
 ; CHECK: %hooks = call ptr @__dc_enter(ptr @work.dc_hooks)
 ; CHECK-NEXT: [[BODY:%.*]] = call i64 @work.dc_body(
 ; CHECK-NEXT: call void @__dc_exit(ptr %hooks)
 ; CHECK-NEXT: ret i64 [[BODY]]
+; CHECK-LABEL: define internal i64 @may_throw.dc_guard(
+; CHECK-SAME: personality ptr @__gxx_personality_v0
+; CHECK: %hooks = call ptr @__dc_enter(ptr @may_throw.dc_hooks)
+; CHECK-NEXT: [[MT_BODY:%.*]] = invoke i64 @may_throw.dc_body(
+; CHECK-NEXT: to label %normal unwind label %lpad
+; CHECK: normal:
+; CHECK-NEXT: call void @__dc_exit(ptr %hooks)
+; CHECK-NEXT: ret i64 [[MT_BODY]]
+; CHECK: lpad:
+; CHECK-NEXT: [[LP:%.*]] = landingpad { ptr, i32 }
+; CHECK-NEXT: cleanup
+; CHECK-NEXT: call void @__dc_exit(ptr %hooks)
+; CHECK-NEXT: resume { ptr, i32 } [[LP]]
 ; CHECK-LABEL: define internal void @__dc_init(
 ; CHECK: call void @__dc_register_module(ptr @__dc_module)
 ; CHECK: attributes #[[WATTR]] = { {{.*}}uwtable{{.*}}"frame-pointer"="all"{{.*}} }
@@ -103,10 +149,21 @@ define i64 @work(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
 ; OPT: musttail call i64 @work.dc_body(
 ; OPT: musttail call i64 @work.dc_guard(
 ; OPT-LABEL: define internal i64 @work.dc_body(
+; OPT-LABEL: define i64 @may_throw(
+; OPT: load atomic i8, ptr @may_throw.dc_enabled monotonic, align 1
+; OPT: musttail call i64 @may_throw.dc_body(
+; OPT: musttail call i64 @may_throw.dc_guard(
+; OPT-LABEL: define internal i64 @may_throw.dc_body(
 ; OPT-LABEL: define internal i64 @work.dc_guard(
 ; OPT: call ptr @__dc_enter(
 ; OPT: call i64 @work.dc_body(
 ; OPT: call void @__dc_exit(
+; OPT-LABEL: define internal i64 @may_throw.dc_guard(
+; OPT: call ptr @__dc_enter(
+; OPT: invoke i64 @may_throw.dc_body(
+; OPT: landingpad { ptr, i32 }
+; OPT: call void @__dc_exit(
+; OPT: resume { ptr, i32 }
 
 ; OFF-NOT: __dc_
 ; OFF-NOT: .dc_enabled

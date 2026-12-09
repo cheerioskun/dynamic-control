@@ -7,6 +7,11 @@
 
 #include "llvm/ADT/SetVector.h"
 #include "llvm/IR/Constants.h"
+#if __has_include("llvm/IR/EHPersonalities.h")
+#include "llvm/IR/EHPersonalities.h"
+#else
+#include "llvm/Analysis/EHPersonalities.h"
+#endif
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/MDBuilder.h"
@@ -52,7 +57,8 @@ AttributeList wrapperAttributes(Function &F) {
     Args.push_back(F.getAttributes().getParamAttrs(A.getArgNo()));
   AttrBuilder FnAttrs(C);
   FnAttrs.addAttribute(Attribute::NoInline);
-  FnAttrs.addAttribute(Attribute::NoUnwind);
+  if (F.doesNotThrow())
+    FnAttrs.addAttribute(Attribute::NoUnwind);
   for (Attribute::AttrKind AK :
        {Attribute::UWTable, Attribute::NoRedZone, Attribute::StackProtect,
         Attribute::StackProtectStrong, Attribute::StackProtectReq}) {
@@ -70,11 +76,44 @@ AttributeList wrapperAttributes(Function &F) {
                             F.getAttributes().getRetAttrs(), Args);
 }
 
-void emitReturn(IRBuilder<> &B, CallInst *Call) {
+void emitReturn(IRBuilder<> &B, CallBase *Call) {
   if (Call->getType()->isVoidTy())
     B.CreateRetVoid();
   else
     B.CreateRet(Call);
+}
+
+bool supportsLandingPadEH(const Module &M) {
+  Triple T(M.getTargetTriple());
+  return !T.isWindowsMSVCEnvironment() && !T.isWasm();
+}
+
+Constant *findModulePersonality(Module &M) {
+  for (const Function &F : M) {
+    if (!F.hasPersonalityFn())
+      continue;
+    Constant *Pers = F.getPersonalityFn();
+    if (!isScopedEHPersonality(classifyEHPersonality(Pers)))
+      return Pers;
+  }
+  return nullptr;
+}
+
+Constant *resolvePersonality(Function &F, Constant *ModulePers) {
+  if (F.hasPersonalityFn()) {
+    Constant *Pers = F.getPersonalityFn();
+    if (isScopedEHPersonality(classifyEHPersonality(Pers)))
+      return nullptr;
+    return Pers;
+  }
+  if (ModulePers)
+    return ModulePers;
+  Module &M = *F.getParent();
+  if (!supportsLandingPadEH(M))
+    return nullptr;
+  auto *PersTy = FunctionType::get(Type::getInt32Ty(M.getContext()), true);
+  return cast<Constant>(
+      M.getOrInsertFunction("__gxx_personality_v0", PersTy).getCallee());
 }
 
 // For weak/COMDAT functions (e.g. linkonce_odr C++ templates), give generated
@@ -97,7 +136,8 @@ void applyHelperLinkage(GlobalObject &GO, Module &M, bool IsWeak, bool IsELF) {
 }
 
 Constant *prepareFunction(Function &F, StructType *Record,
-                          FunctionCallee Enter, FunctionCallee Exit) {
+                          FunctionCallee Enter, FunctionCallee Exit,
+                          Constant *GuardPersonality) {
   Module &M = *F.getParent();
   LLVMContext &C = M.getContext();
   Type *Ptr = PointerType::getUnqual(C);
@@ -105,6 +145,7 @@ Constant *prepareFunction(Function &F, StructType *Record,
   auto PtrAlign = M.getDataLayout().getPointerABIAlignment(0);
   const bool IsWeak = F.isWeakForLinker();
   const bool IsELF = Triple(M.getTargetTriple()).isOSBinFormatELF();
+  const bool CanThrow = !F.doesNotThrow();
 
   ValueToValueMapTy Map;
   // Recursive references must continue to call the original dispatcher.
@@ -134,6 +175,7 @@ Constant *prepareFunction(Function &F, StructType *Record,
   F.setMetadata(LLVMContext::MD_unique_id, GUID);
 #endif
   F.setLinkage(Linkage);
+  F.setPersonalityFn(nullptr);
   F.setSubprogram(nullptr);
   F.setAttributes(WrapperAttrs);
 
@@ -147,6 +189,8 @@ Constant *prepareFunction(Function &F, StructType *Record,
     Guard->setSection(".text.unlikely");
   Guard->setCallingConv(F.getCallingConv());
   Guard->setAttributes(WrapperAttrs);
+  if (CanThrow)
+    Guard->setPersonalityFn(GuardPersonality);
   Guard->addFnAttr("dc.prepared");
 
   // 1-byte zero-initialized enable flag packed in .bss.dc_enabled on ELF
@@ -169,18 +213,42 @@ Constant *prepareFunction(Function &F, StructType *Record,
 
   // Guard: snapshot hooks directly from HooksSlot on entry (avoiding cold
   // DcFunction descriptor loads), run body, pass same snapshot to exit.
+  // For throwing functions, invoke body with a cleanup landingpad so __dc_exit
+  // still runs if body unwinds, while an exception from __dc_enter unwinds
+  // directly without invoking body or __dc_exit.
   IRBuilder<> B(BasicBlock::Create(C, "entry", Guard));
   auto *Hooks = B.CreateCall(Enter, {HooksSlot}, "hooks");
   SmallVector<Value *> Args;
   for (Argument &A : Guard->args())
     Args.push_back(&A);
-  auto *BodyCall = B.CreateCall(Body, Args);
-  BodyCall->setCallingConv(Body->getCallingConv());
-  BodyCall->setAttributes(Body->getAttributes());
-  auto *ExitCall = B.CreateCall(Exit, {Hooks});
-  if (BodyCall->getType()->isVoidTy())
-    ExitCall->setTailCall();
-  emitReturn(B, BodyCall);
+  if (CanThrow) {
+    BasicBlock *NormalBB = BasicBlock::Create(C, "normal", Guard);
+    BasicBlock *LpadBB = BasicBlock::Create(C, "lpad", Guard);
+    auto *BodyInvoke = B.CreateInvoke(Body, NormalBB, LpadBB, Args);
+    BodyInvoke->setCallingConv(Body->getCallingConv());
+    BodyInvoke->setAttributes(Body->getAttributes());
+
+    B.SetInsertPoint(NormalBB);
+    auto *ExitCall = B.CreateCall(Exit, {Hooks});
+    if (BodyInvoke->getType()->isVoidTy())
+      ExitCall->setTailCall();
+    emitReturn(B, BodyInvoke);
+
+    B.SetInsertPoint(LpadBB);
+    auto *LPadTy = StructType::get(C, {Ptr, Type::getInt32Ty(C)});
+    auto *LPad = B.CreateLandingPad(LPadTy, 0, "lpad");
+    LPad->setCleanup(true);
+    B.CreateCall(Exit, {Hooks});
+    B.CreateResume(LPad);
+  } else {
+    auto *BodyCall = B.CreateCall(Body, Args);
+    BodyCall->setCallingConv(Body->getCallingConv());
+    BodyCall->setAttributes(Body->getAttributes());
+    auto *ExitCall = B.CreateCall(Exit, {Hooks});
+    if (BodyCall->getType()->isVoidTy())
+      ExitCall->setTailCall();
+    emitReturn(B, BodyCall);
+  }
 
   // Dispatcher: relaxed 1-byte load so the disabled fast path pays no acquire
   // barrier (and fuses adrp+ldrb on ARM64); __dc_enter issues fence(acquire)
@@ -250,16 +318,23 @@ public:
       return PreservedAnalyses::all();
 
     const unsigned MinInsts = getMinInsts();
-    SetVector<Function *> Selected;
+    Constant *ModulePers = findModulePersonality(M);
+    SetVector<std::pair<Function *, Constant *>> Selected;
     for (Function &F : M) {
       if (F.isDeclarationForLinker() || F.isIntrinsic() || F.isVarArg() ||
-          !F.doesNotThrow() || F.hasFnAttribute("dc.prepared") ||
+          F.hasFnAttribute("dc.prepared") ||
           F.hasFnAttribute(Attribute::Naked) || hasUnsupportedParamAttr(F) ||
           hasBlockAddressUser(F) || isRuntimeSymbol(F.getName()))
         continue;
       if (F.getInstructionCount() < MinInsts)
         continue;
-      Selected.insert(&F);
+      Constant *GuardPers = nullptr;
+      if (!F.doesNotThrow()) {
+        GuardPers = resolvePersonality(F, ModulePers);
+        if (!GuardPers)
+          continue;
+      }
+      Selected.insert({&F, GuardPers});
     }
     if (Selected.empty())
       return PreservedAnalyses::all();
@@ -277,13 +352,12 @@ public:
     auto *VoidPtrTy = FunctionType::get(Type::getVoidTy(C), {Ptr}, false);
     FunctionCallee Enter = M.getOrInsertFunction("__dc_enter", EnterTy);
     FunctionCallee Exit = M.getOrInsertFunction("__dc_exit", VoidPtrTy);
-    for (FunctionCallee Helper : {Enter, Exit})
-      if (auto *F = dyn_cast<Function>(Helper.getCallee()))
-        F->addFnAttr(Attribute::NoUnwind);
+    if (auto *ExitFn = dyn_cast<Function>(Exit.getCallee()))
+      ExitFn->addFnAttr(Attribute::NoUnwind);
 
     SmallVector<Constant *> Records;
-    for (Function *F : Selected) {
-      Records.push_back(prepareFunction(*F, Record, Enter, Exit));
+    for (auto [F, GuardPers] : Selected) {
+      Records.push_back(prepareFunction(*F, Record, Enter, Exit, GuardPers));
       F->addFnAttr("dc.prepared");
     }
     Table->setInitializer(ConstantArray::get(TableTy, Records));
