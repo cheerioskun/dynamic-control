@@ -4,9 +4,9 @@
 
 target datalayout = "e-m:e-p:64:64-i64:64-n8:16:32:64-S128"
 
-; CHECK: @__dc_functions = internal constant [2 x { ptr, ptr, ptr, ptr, ptr, ptr }]
-; CHECK-SAME: ptr @work, ptr @work.dc_body, ptr @work.dc_guard, ptr @work.dc_enabled, ptr @work.dc_hooks
-; CHECK-SAME: ptr @may_throw, ptr @may_throw.dc_body, ptr @may_throw.dc_guard, ptr @may_throw.dc_enabled, ptr @may_throw.dc_hooks
+; CHECK: @__dc_functions = internal constant [2 x { ptr, ptr, ptr, ptr, ptr, ptr, i64 }]
+; CHECK-SAME: ptr @work, ptr @work.dc_body, ptr @work.dc_guard, ptr @work.dc_enabled, ptr @work.dc_hooks, i64 0
+; CHECK-SAME: ptr @may_throw, ptr @may_throw.dc_body, ptr @may_throw.dc_guard, ptr @may_throw.dc_enabled, ptr @may_throw.dc_hooks, i64 1
 ; CHECK: @work.dc_enabled = internal global i8 0{{(, section "\.bss\.dc_enabled")?}}, align 1
 ; CHECK: @work.dc_hooks = internal global ptr null, align 8
 ; CHECK: @may_throw.dc_enabled = internal global i8 0{{(, section "\.bss\.dc_enabled")?}}, align 1

@@ -285,8 +285,10 @@ Constant *prepareFunction(Function &F, StructType *Record,
   emitReturn(B, GuardDispatch);
 
   Constant *Name = B.CreateGlobalString(F.getName(), "__dc_name");
-  return ConstantStruct::get(Record,
-                             {Name, &F, Body, Guard, EnabledSlot, HooksSlot});
+  Constant *Flags =
+      ConstantInt::get(Type::getInt64Ty(C), CanThrow ? 1ULL : 0ULL);
+  return ConstantStruct::get(
+      Record, {Name, &F, Body, Guard, EnabledSlot, HooksSlot, Flags});
 }
 
 bool hasUnsupportedParamAttr(const Function &F) {
@@ -342,8 +344,9 @@ public:
     LLVMContext &C = M.getContext();
     Type *Ptr = PointerType::getUnqual(C);
     Type *Size = M.getDataLayout().getIntPtrType(C);
-    // runtime/dynamic_control.h: {name, entry, body, guard, enabled, hooks}.
-    auto *Record = StructType::get(C, {Ptr, Ptr, Ptr, Ptr, Ptr, Ptr});
+    Type *I64 = Type::getInt64Ty(C);
+    // runtime/dynamic_control.h: {name, entry, body, guard, enabled, hooks, flags}.
+    auto *Record = StructType::get(C, {Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, I64});
     auto *TableTy = ArrayType::get(Record, Selected.size());
     auto *Table = new GlobalVariable(M, TableTy, true,
                                      GlobalValue::InternalLinkage,

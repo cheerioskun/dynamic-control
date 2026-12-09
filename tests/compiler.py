@@ -296,6 +296,7 @@ def main():
         '  const DcFunction *fn_outer = dc_find("eh_outer");\n'
         '  const DcFunction *fn_void = dc_find("eh_void_throw");\n'
         '  check(fn_inner && fn_outer && fn_void);\n'
+        '  check(dc_can_throw(fn_inner) && dc_can_throw(fn_outer) && dc_can_throw(fn_void));\n'
         '  // 1) Disabled throwing function unwinds cleanly via fast musttail.\n'
         '  bool caught = false;\n'
         '  try { eh_outer(10, true); } catch (const std::runtime_error &e) {\n'

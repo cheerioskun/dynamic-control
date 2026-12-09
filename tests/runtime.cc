@@ -34,7 +34,7 @@ const DcHooks *active_hooks = nullptr;
 const DcFunction functions[] = {
     {"fixture", reinterpret_cast<DcEntry>(dispatch),
      reinterpret_cast<DcEntry>(body), reinterpret_cast<DcEntry>(guard),
-     &enabled, &active_hooks},
+     &enabled, &active_hooks, 0},
 };
 DcModule module{functions, 1, nullptr};
 

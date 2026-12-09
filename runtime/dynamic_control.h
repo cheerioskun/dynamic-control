@@ -27,7 +27,12 @@ typedef struct DcHooks {
   void *ctx;
 } DcHooks;
 
-// Compiler ABI: six pointer-sized fields, in this order. Descriptors are
+// Per-function descriptor flags populated by DynamicControlPlugin.
+enum {
+  DC_FN_CAN_THROW = 1u << 0, // Guard uses invoke + cleanup landingpad; throwing acquire is safe.
+};
+
+// Compiler ABI: seven pointer-sized fields, in this order. Descriptors are
 // immutable; enabled points to a 1-byte atomic flag in .bss and hooks points
 // to a pointer-aligned writable slot.
 typedef struct DcFunction {
@@ -42,7 +47,13 @@ typedef struct DcFunction {
   uint8_t *enabled;
   // Pointer to the actual implementations of entry and exit hooks
   const DcHooks **hooks;
+  // Bitmask of DC_FN_* flags (e.g. DC_FN_CAN_THROW)
+  uint64_t flags;
 } DcFunction;
+
+static inline bool dc_can_throw(const DcFunction *fn) DC_NOEXCEPT {
+  return fn != NULL && (fn->flags & DC_FN_CAN_THROW) != 0;
+}
 
 // One registration node per module, linked by its constructor before main.
 // Nodes and descriptors live until exit.

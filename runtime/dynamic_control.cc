@@ -10,12 +10,13 @@
 static_assert(std::is_standard_layout_v<DcHooks>);
 static_assert(std::is_standard_layout_v<DcFunction>);
 static_assert(sizeof(DcEntry) == sizeof(void *));
-static_assert(sizeof(DcFunction) == 6 * sizeof(void *));
+static_assert(sizeof(DcFunction) == 7 * sizeof(void *));
 static_assert(offsetof(DcFunction, entry) == sizeof(void *));
 static_assert(offsetof(DcFunction, body) == 2 * sizeof(void *));
 static_assert(offsetof(DcFunction, guard) == 3 * sizeof(void *));
 static_assert(offsetof(DcFunction, enabled) == 4 * sizeof(void *));
 static_assert(offsetof(DcFunction, hooks) == 5 * sizeof(void *));
+static_assert(offsetof(DcFunction, flags) == 6 * sizeof(void *));
 static_assert(sizeof(DcModule) == 3 * sizeof(void *));
 static_assert(offsetof(DcModule, count) == sizeof(void *));
 static_assert(offsetof(DcModule, next) == 2 * sizeof(void *));
