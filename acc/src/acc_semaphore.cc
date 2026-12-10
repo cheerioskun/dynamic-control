@@ -64,7 +64,10 @@ struct AccSemaphore {
   void maybe_update_capacity() noexcept {
     if (!controller || !sensor.read)
       return;
-    cap = acc_controller_update(controller, now_us(), sensor.read(sensor.ctx));
+    // Read sample timestamp first (acquire) so cached_value is at least as fresh.
+    const uint64_t ts = now_us();
+    const uint64_t val = sensor.read(sensor.ctx);
+    cap = acc_controller_update(controller, ts, val);
   }
 
   // Must be called with mu held. Wakes oldest waiters while holders < cap.
@@ -135,7 +138,7 @@ extern "C" void acc_sem_wait(AccSemaphore *sem) noexcept {
 
   // Park on a stack-allocated FIFO waiter node (zero heap allocations).
   Waiter w;
-  w.enqueue_us = sem->now_us();
+  w.enqueue_us = acc_monotonic_us();
   sem->waiters.push_back(&w);
   w.cv.wait(lock, [&] { return w.woken; });
 }
@@ -199,7 +202,7 @@ extern "C" uint64_t acc_sem_queue_delay_us(const AccSemaphore *sem) noexcept {
   std::lock_guard<std::mutex> lock(sem->mu);
   if (sem->waiters.empty())
     return 0;
-  const uint64_t now = sem->now_us();
+  const uint64_t now = acc_monotonic_us();
   const uint64_t oldest = sem->waiters.head->enqueue_us;
   return now >= oldest ? (now - oldest) : 0;
 }

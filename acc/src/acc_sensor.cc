@@ -33,14 +33,27 @@ struct AccCachedSensor {
   AccSensor underlying;
   uint64_t refresh_us;
   std::atomic<uint64_t> cached_value{0};
+  std::atomic<uint64_t> cached_ts_us{0};
   std::atomic<bool> stop{false};
   std::thread poller;
 
+  uint64_t underlying_now_us() const noexcept {
+    return underlying.now_us ? underlying.now_us(underlying.ctx)
+                             : acc_monotonic_us();
+  }
+
+  void sample_once() noexcept {
+    if (!underlying.read)
+      return;
+    const uint64_t val = underlying.read(underlying.ctx);
+    const uint64_t ts = underlying_now_us();
+    cached_value.store(val, std::memory_order_relaxed);
+    cached_ts_us.store(ts, std::memory_order_release);
+  }
+
   AccCachedSensor(AccSensor u, uint64_t period_us)
       : underlying(u), refresh_us(period_us > 0 ? period_us : 20) {
-    if (underlying.read)
-      cached_value.store(underlying.read(underlying.ctx),
-                         std::memory_order_relaxed);
+    sample_once();
     poller = std::thread([this] { run(); });
   }
 
@@ -53,10 +66,7 @@ struct AccCachedSensor {
   void run() noexcept {
     while (!stop.load(std::memory_order_relaxed)) {
       std::this_thread::sleep_for(std::chrono::microseconds(refresh_us));
-      if (underlying.read) {
-        cached_value.store(underlying.read(underlying.ctx),
-                           std::memory_order_relaxed);
-      }
+      sample_once();
     }
   }
 };
@@ -64,6 +74,11 @@ struct AccCachedSensor {
 static uint64_t cached_sensor_read(void *ctx) noexcept {
   return static_cast<AccCachedSensor *>(ctx)->cached_value.load(
       std::memory_order_relaxed);
+}
+
+static uint64_t cached_sensor_now_us(void *ctx) noexcept {
+  return static_cast<AccCachedSensor *>(ctx)->cached_ts_us.load(
+      std::memory_order_acquire);
 }
 
 extern "C" AccCachedSensor *acc_cached_sensor_create(
@@ -80,7 +95,7 @@ extern "C" void acc_cached_sensor_destroy(AccCachedSensor *cached) noexcept {
 extern "C" AccSensor acc_cached_sensor_view(AccCachedSensor *cached) noexcept {
   AccSensor view{};
   view.read = cached ? cached_sensor_read : nullptr;
-  view.now_us = cached ? cached->underlying.now_us : nullptr;
+  view.now_us = cached ? cached_sensor_now_us : nullptr;
   view.ctx = cached;
   return view;
 }

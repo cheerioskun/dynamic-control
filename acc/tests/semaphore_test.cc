@@ -191,6 +191,55 @@ void test_adaptive_with_cached_sensor() {
   acc_cached_sensor_destroy(cached);
 }
 
+void test_cached_sensor_slower_than_ctl_delay() {
+  // Regression test: when AccCachedSensor refreshes slower than ctl_delay_us,
+  // stale reads must NOT advance the controller clock with delta=0 (which
+  // previously poisoned the EWMA with rate=0 and drove cap -> 1).
+  struct FakeEnv {
+    std::atomic<uint64_t> bytes{1000};
+  } env;
+
+  AccSensor raw{};
+  raw.read = [](void *ctx) noexcept -> uint64_t {
+    return static_cast<FakeEnv *>(ctx)->bytes.load(std::memory_order_relaxed);
+  };
+  raw.now_us = nullptr;
+  raw.ctx = &env;
+
+  // Refresh every 25 ms, while ctl_delay_us is 1 ms (25x faster!).
+  auto *cached = acc_cached_sensor_create(raw, 25000);
+  auto view = acc_cached_sensor_view(cached);
+  const uint64_t ts0 = view.now_us(view.ctx);
+  check(ts0 > 0, "cached sensor returns non-zero sample timestamp");
+
+  auto cfg = acc_controller_default_config(6);
+  cfg.ctl_delay_us = 1000;
+  cfg.init_cap = 4;
+  cfg.explore_prob = 0.0; // pure exploit: must stay at 4 while no new sample arrives
+
+  auto *sem = acc_sem_create_adaptive(&cfg, view);
+  check(acc_sem_capacity(sem) == 4, "starts at init_cap=4");
+
+  // Exercise semaphore repeatedly for 10 ms (< 25 ms refresh period):
+  // timestamp hasn't advanced, so controller must skip updates and keep cap=4.
+  for (int i = 0; i < 10; ++i) {
+    acc_sem_wait(sem);
+    acc_sem_post(sem);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  check(acc_sem_capacity(sem) == 4,
+        "stale cached reads must not drive capacity down before refresh");
+
+  // Now advance counter and wait for a fresh refresh; timestamp must advance.
+  env.bytes.fetch_add(100000, std::memory_order_relaxed);
+  std::this_thread::sleep_for(std::chrono::milliseconds(35));
+  const uint64_t ts1 = view.now_us(view.ctx);
+  check(ts1 > ts0, "cached sensor timestamp advances on fresh refresh");
+
+  acc_sem_destroy(sem);
+  acc_cached_sensor_destroy(cached);
+}
+
 } // namespace
 
 int main() {
@@ -199,5 +248,6 @@ int main() {
   test_fifo_ordering();
   test_dynamic_shrink_and_grow();
   test_adaptive_with_cached_sensor();
-  std::puts("acc_semaphore: TryWait, capacity invariant, FIFO, shrink/grow, adaptive end-to-end passed");
+  test_cached_sensor_slower_than_ctl_delay();
+  std::puts("acc_semaphore: TryWait, capacity invariant, FIFO, shrink/grow, adaptive, cached-ts passed");
 }
