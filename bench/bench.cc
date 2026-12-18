@@ -1,4 +1,4 @@
-#include "dynamic_control.h"
+#include "shunt.h"
 #include <benchmark/benchmark.h>
 #include <cstdint>
 #include <cstdio>
@@ -12,7 +12,7 @@ std::uintptr_t bench_empty_acquire(void *) noexcept;
 void bench_empty_release(void *, std::uintptr_t) noexcept;
 }
 
-static const DcHooks kEmptyHooks{bench_empty_acquire, bench_empty_release, nullptr};
+static const ShuntHooks kEmptyHooks{bench_empty_acquire, bench_empty_release, nullptr};
 
 template <auto Target>
 static void BM_Call(benchmark::State &state) {
@@ -41,15 +41,15 @@ int main(int argc, char **argv) {
     std::fprintf(stderr, "Usage: %s --dc-mode=baseline|unhooked|hooked [benchmark options]\n", argv[0]);
     return 1;
   }
-  const DcFunction *function = dc_find("bench_controlled");
-  if (!function || dc_find("bench_plain")) {
+  const ShuntFn *function = shunt_find("bench_controlled");
+  if (!function || shunt_find("bench_plain")) {
     std::fprintf(stderr, "Expected bench_controlled (and not bench_plain) to be registered\n");
     return 1;
   }
   if (std::strcmp(mode, "hooked") == 0)
-    dc_enable(function, kEmptyHooks);
+    shunt_enable(function, kEmptyHooks);
   else
-    dc_disable(function);
+    shunt_disable(function);
 
   auto *loop = std::strcmp(mode, "baseline") == 0 ? &BM_Call<bench_plain>
                                                  : &BM_Call<bench_controlled>;

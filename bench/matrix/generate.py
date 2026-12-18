@@ -59,7 +59,7 @@ for prefix in ("plain", "dc", "xr", "direct"):
         params = ", ".join(f"{typ} a{i}" for i, typ in enumerate(args))
         fn = f"{prefix}_{name}"
         sig = f'extern "C" {ret} {fn}({params}) noexcept'
-        alias = f' asm("dc_{name}.dc_guard")' if prefix == "direct" else ""
+        alias = f' asm("dc_{name}.shunt_guard")' if prefix == "direct" else ""
         decl.append(sig + alias + ";")
         if prefix != "direct":
             attr = "[[clang::xray_always_instrument]] " if prefix == "xr" else ""
@@ -132,4 +132,4 @@ for name in names:
     + "\n".join(checks)
     + "\n}"
 )
-(out / "guards.txt").write_text("".join(f"dc_{name}.dc_guard\n" for name in shapes))
+(out / "guards.txt").write_text("".join(f"dc_{name}.shunt_guard\n" for name in shapes))

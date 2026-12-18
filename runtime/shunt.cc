@@ -1,4 +1,4 @@
-#include "dynamic_control.h"
+#include "shunt.h"
 
 #include <cstdint>
 #include <cstring>
@@ -7,38 +7,38 @@
 #include <type_traits>
 #include <unordered_set>
 
-static_assert(std::is_standard_layout_v<DcHooks>);
-static_assert(std::is_standard_layout_v<DcFunction>);
-static_assert(sizeof(DcEntry) == sizeof(void *));
+static_assert(std::is_standard_layout_v<ShuntHooks>);
+static_assert(std::is_standard_layout_v<ShuntFn>);
+static_assert(sizeof(ShuntEntry) == sizeof(void *));
 static_assert(sizeof(uintptr_t) == sizeof(uint64_t));
-static_assert(sizeof(DcFunction) == 7 * sizeof(void *));
-static_assert(offsetof(DcFunction, entry) == sizeof(void *));
-static_assert(offsetof(DcFunction, body) == 2 * sizeof(void *));
-static_assert(offsetof(DcFunction, guard) == 3 * sizeof(void *));
-static_assert(offsetof(DcFunction, enabled) == 4 * sizeof(void *));
-static_assert(offsetof(DcFunction, hooks) == 5 * sizeof(void *));
-static_assert(offsetof(DcFunction, flags) == 6 * sizeof(void *));
-static_assert(sizeof(DcModule) == 3 * sizeof(void *));
-static_assert(offsetof(DcModule, count) == sizeof(void *));
-static_assert(offsetof(DcModule, next) == 2 * sizeof(void *));
+static_assert(sizeof(ShuntFn) == 7 * sizeof(void *));
+static_assert(offsetof(ShuntFn, entry) == sizeof(void *));
+static_assert(offsetof(ShuntFn, body) == 2 * sizeof(void *));
+static_assert(offsetof(ShuntFn, guard) == 3 * sizeof(void *));
+static_assert(offsetof(ShuntFn, enabled) == 4 * sizeof(void *));
+static_assert(offsetof(ShuntFn, hooks) == 5 * sizeof(void *));
+static_assert(offsetof(ShuntFn, flags) == 6 * sizeof(void *));
+static_assert(sizeof(ShuntModule) == 3 * sizeof(void *));
+static_assert(offsetof(ShuntModule, count) == sizeof(void *));
+static_assert(offsetof(ShuntModule, next) == 2 * sizeof(void *));
 static_assert(__atomic_always_lock_free(sizeof(uint8_t), nullptr));
-static_assert(__atomic_always_lock_free(sizeof(const DcHooks *), nullptr));
+static_assert(__atomic_always_lock_free(sizeof(const ShuntHooks *), nullptr));
 
 namespace {
 // Module constructors register their tables before main.
-DcModule *modules = nullptr;
+ShuntModule *modules = nullptr;
 
-// Serializes control-plane updates (dc_enable / dc_disable) so concurrent
+// Serializes control-plane updates (shunt_enable / shunt_disable) so concurrent
 // callers cannot interleave hook-pointer and enable-flag stores.
 std::mutex control_mutex;
 
-// Runtime-owned pool of interned DcHooks records. std::deque preserves pointer
+// Runtime-owned pool of interned ShuntHooks records. std::deque preserves pointer
 // stability across push_back, so in-flight callers always hold valid pointers.
-std::deque<DcHooks> hook_pool;
+std::deque<ShuntHooks> hook_pool;
 
-const DcHooks *intern_hooks(DcHooks hooks) noexcept {
+const ShuntHooks *intern_hooks(ShuntHooks hooks) noexcept {
   for (const auto &entry : hook_pool) {
-    if (entry.acquire == hooks.acquire && entry.release == hooks.release &&
+    if (entry.enter == hooks.enter && entry.leave == hooks.leave &&
         entry.ctx == hooks.ctx)
       return &entry;
   }
@@ -47,31 +47,31 @@ const DcHooks *intern_hooks(DcHooks hooks) noexcept {
 }
 }
 
-extern "C" void __dc_register_module(DcModule *module) noexcept {
+extern "C" void __shunt_register_module(ShuntModule *module) noexcept {
   module->next = modules;
   modules = module;
 }
 
-extern "C" const DcHooks *__dc_enter(const DcHooks *const *hooks_slot,
-                                     uintptr_t *token_out) {
-  // Pairs with dc_enable()'s release store to enabled when the dispatcher's
+extern "C" const ShuntHooks *__shunt_fn_enter(const ShuntHooks *const *hooks_slot,
+                                              uintptr_t *token_out) {
+  // Pairs with shunt_enable()'s release store to enabled when the dispatcher's
   // relaxed load observed 1, ensuring hooks_slot and *hooks are visible.
   __atomic_thread_fence(__ATOMIC_ACQUIRE);
-  const DcHooks *hooks = __atomic_load_n(hooks_slot, __ATOMIC_ACQUIRE);
+  const ShuntHooks *hooks = __atomic_load_n(hooks_slot, __ATOMIC_ACQUIRE);
   uintptr_t token = 0;
-  if (hooks && hooks->acquire)
-    token = hooks->acquire(hooks->ctx);
+  if (hooks && hooks->enter)
+    token = hooks->enter(hooks->ctx);
   if (token_out)
     *token_out = token;
   return hooks;
 }
 
-extern "C" void __dc_exit(const DcHooks *hooks, uintptr_t token) noexcept {
-  if (hooks && hooks->release)
-    hooks->release(hooks->ctx, token);
+extern "C" void __shunt_fn_leave(const ShuntHooks *hooks, uintptr_t token) noexcept {
+  if (hooks && hooks->leave)
+    hooks->leave(hooks->ctx, token);
 }
 
-extern "C" const DcFunction *dc_find(const char *name) noexcept {
+extern "C" const ShuntFn *shunt_find(const char *name) noexcept {
   if (!name)
     return nullptr;
   for (auto *module = modules; module; module = module->next) {
@@ -84,7 +84,7 @@ extern "C" const DcFunction *dc_find(const char *name) noexcept {
   return nullptr;
 }
 
-extern "C" const DcFunction *dc_find_by_addr(const void *addr) noexcept {
+extern "C" const ShuntFn *shunt_find_by_addr(const void *addr) noexcept {
   if (!addr)
     return nullptr;
   for (auto *module = modules; module; module = module->next) {
@@ -99,7 +99,7 @@ extern "C" const DcFunction *dc_find_by_addr(const void *addr) noexcept {
   return nullptr;
 }
 
-extern "C" void dc_for_each(DcVisitor visitor, void *ctx) noexcept {
+extern "C" void shunt_for_each(ShuntVisitor visitor, void *ctx) noexcept {
   if (!visitor)
     return;
   // Deduplicate COMDAT/linkonce_odr descriptors that resolved to the same entry.
@@ -115,16 +115,16 @@ extern "C" void dc_for_each(DcVisitor visitor, void *ctx) noexcept {
   }
 }
 
-extern "C" void dc_enable(const DcFunction *function, DcHooks hooks) noexcept {
+extern "C" void shunt_enable(const ShuntFn *function, ShuntHooks hooks) noexcept {
   std::lock_guard<std::mutex> lock(control_mutex);
-  const DcHooks *stored = intern_hooks(hooks);
+  const ShuntHooks *stored = intern_hooks(hooks);
   // Publish hooks before exposing guard so any caller entering guard sees
   // the matching hook pair.
   __atomic_store_n(function->hooks, stored, __ATOMIC_RELEASE);
   __atomic_store_n(function->enabled, uint8_t{1}, __ATOMIC_RELEASE);
 }
 
-extern "C" void dc_disable(const DcFunction *function) noexcept {
+extern "C" void shunt_disable(const ShuntFn *function) noexcept {
   std::lock_guard<std::mutex> lock(control_mutex);
   // Only redirect future entries back to body; leave hooks intact so any
   // caller racing into guard still observes a consistent hook pair.

@@ -3,10 +3,10 @@
 #include <algorithm>
 #include <cstdio>
 
-ClosedLoopPolicy::ClosedLoopPolicy(PolicyConfig cfg, DcHooks hooks)
+ClosedLoopPolicy::ClosedLoopPolicy(PolicyConfig cfg, ShuntHooks hooks)
     : cfg_(cfg), hooks_(hooks) {
-  dc_for_each(
-      [](const DcFunction *fn, void *ctx) noexcept {
+  shunt_for_each(
+      [](const ShuntFn *fn, void *ctx) noexcept {
         auto *self = static_cast<ClosedLoopPolicy *>(ctx);
         self->sorted_addrs_.push_back(
             {reinterpret_cast<uintptr_t>(fn->body), fn});
@@ -21,7 +21,7 @@ ClosedLoopPolicy::ClosedLoopPolicy(PolicyConfig cfg, DcHooks hooks)
             });
 }
 
-const DcFunction *ClosedLoopPolicy::resolve_ip(uintptr_t ip) const noexcept {
+const ShuntFn *ClosedLoopPolicy::resolve_ip(uintptr_t ip) const noexcept {
   if (sorted_addrs_.empty())
     return nullptr;
 
@@ -39,11 +39,11 @@ const DcFunction *ClosedLoopPolicy::resolve_ip(uintptr_t ip) const noexcept {
 }
 
 void ClosedLoopPolicy::step(const std::vector<uintptr_t> &ips) {
-  std::unordered_map<const DcFunction *, size_t> counts;
+  std::unordered_map<const ShuntFn *, size_t> counts;
   size_t resolved_total = 0;
 
   for (uintptr_t ip : ips) {
-    if (const DcFunction *fn = resolve_ip(ip)) {
+    if (const ShuntFn *fn = resolve_ip(ip)) {
       ++counts[fn];
       ++resolved_total;
     }
@@ -60,7 +60,7 @@ void ClosedLoopPolicy::step(const std::vector<uintptr_t> &ips) {
       ++st.high_windows;
       st.low_windows = 0;
       if (!st.enabled && st.high_windows >= cfg_.enable_streak) {
-        dc_enable(fn, hooks_);
+        shunt_enable(fn, hooks_);
         st.enabled = true;
         std::printf("[policy] ENABLE  %s (share=%.1f%%, samples=%zu/%zu)\n",
                     fn->name, share * 100.0, fn_count, resolved_total);
@@ -71,7 +71,7 @@ void ClosedLoopPolicy::step(const std::vector<uintptr_t> &ips) {
       ++st.low_windows;
       st.high_windows = 0;
       if (st.enabled && st.low_windows >= cfg_.disable_streak) {
-        dc_disable(fn);
+        shunt_disable(fn);
         st.enabled = false;
         std::printf("[policy] DISABLE %s (share=%.1f%%, samples=%zu/%zu)\n",
                     fn->name, share * 100.0, fn_count, resolved_total);
@@ -88,7 +88,7 @@ void ClosedLoopPolicy::step(const std::vector<uintptr_t> &ips) {
 void ClosedLoopPolicy::disable_all() {
   for (auto &[fn, st] : states_) {
     if (st.enabled) {
-      dc_disable(fn);
+      shunt_disable(fn);
       st.enabled = false;
     }
   }

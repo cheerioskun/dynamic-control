@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 project(closed_loop_example LANGUAGES C CXX)
 
-set(DC_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "dynamic-control root")
+set(DC_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "shunt root")
 set(DC_CLANG "" CACHE FILEPATH "Clang++ used to compile workers.cc with the pass plugin")
-set(DC_PLUGIN "${DC_ROOT}/build/plugin/DynamicControlPlugin.so" CACHE FILEPATH
-    "Path to DynamicControlPlugin.so")
+set(DC_PLUGIN "${DC_ROOT}/build/plugin/ShuntPlugin.so" CACHE FILEPATH
+    "Path to ShuntPlugin.so")
 
 if(NOT DC_CLANG)
   find_program(DC_CLANG NAMES clang++ PATHS "${DC_ROOT}/build/llvm/bin")
@@ -13,7 +13,7 @@ if(NOT EXISTS "${DC_CLANG}")
   message(FATAL_ERROR "clang++ not found; install clang or set DC_CLANG")
 endif()
 if(NOT EXISTS "${DC_PLUGIN}")
-  message(FATAL_ERROR "DynamicControlPlugin not found at ${DC_PLUGIN}; run make plugin first")
+  message(FATAL_ERROR "ShuntPlugin not found at ${DC_PLUGIN}; run make plugin first")
 endif()
 
 add_subdirectory("${DC_ROOT}/runtime" "${CMAKE_CURRENT_BINARY_DIR}/runtime")
@@ -37,4 +37,4 @@ set_source_files_properties("${workers_obj}" PROPERTIES GENERATED TRUE EXTERNAL_
 
 add_executable(closed_loop_demo main.cc perf_sampler.cc policy.cc "${workers_obj}")
 target_compile_features(closed_loop_demo PRIVATE cxx_std_17)
-target_link_libraries(closed_loop_demo PRIVATE dynamic_control acc)
+target_link_libraries(closed_loop_demo PRIVATE shunt acc)
