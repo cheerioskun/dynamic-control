@@ -49,20 +49,22 @@ template <bool stamp>
 __attribute__((noinline)) static void record(int32_t id, int kind) {
   ring[cursor++ & 1023] = {stamp ? counter() : 0, id, kind};
 }
-template <bool stamp> static void entry(void *ctx) {
+template <bool stamp> static uintptr_t entry(void *ctx) {
   record<stamp>(intptr_t(ctx), 0);
+  return 0;
 }
-template <bool stamp> static void leave(void *ctx) {
+template <bool stamp> static void leave(void *ctx, uintptr_t) {
   record<stamp>(intptr_t(ctx), 1);
 }
 template <bool stamp> static void xlog(int32_t id, XRayEntryType type) {
   record<stamp>(id, type);
 }
-static void empty_enter(void *) {}
-static void empty_leave(void *) {}
+static uintptr_t empty_enter(void *) { return 0; }
+static void empty_leave(void *, uintptr_t) {}
 static void xempty(int32_t, XRayEntryType) {}
 static void paired(Desc &d, int payload) {
-  DcHook a = empty_enter, b = empty_leave;
+  DcAcquire a = empty_enter;
+  DcRelease b = empty_leave;
   if (payload == 1) {
     a = entry<false>;
     b = leave<false>;

@@ -142,6 +142,7 @@ Constant *prepareFunction(Function &F, StructType *Record,
   LLVMContext &C = M.getContext();
   Type *Ptr = PointerType::getUnqual(C);
   Type *I8 = Type::getInt8Ty(C);
+  Type *I64 = Type::getInt64Ty(C);
   auto PtrAlign = M.getDataLayout().getPointerABIAlignment(0);
   const bool IsWeak = F.isWeakForLinker();
   const bool IsELF = Triple(M.getTargetTriple()).isOSBinFormatELF();
@@ -212,12 +213,17 @@ Constant *prepareFunction(Function &F, StructType *Record,
   HooksSlot->setAlignment(PtrAlign);
 
   // Guard: snapshot hooks directly from HooksSlot on entry (avoiding cold
-  // DcFunction descriptor loads), run body, pass same snapshot to exit.
+  // DcFunction descriptor loads) along with the per-invocation token in a
+  // stack slot, run body, and pass both to exit. Loading the token right
+  // before each __dc_exit keeps it off the invoke unwind live-in set (avoiding
+  // an ARM64 -O0 GlobalISel bug that dropped x1 reloads in cleanup lpads).
   // For throwing functions, invoke body with a cleanup landingpad so __dc_exit
   // still runs if body unwinds, while an exception from __dc_enter unwinds
   // directly without invoking body or __dc_exit.
   IRBuilder<> B(BasicBlock::Create(C, "entry", Guard));
-  auto *Hooks = B.CreateCall(Enter, {HooksSlot}, "hooks");
+  auto *TokenSlot = B.CreateAlloca(I64, nullptr, "token_slot");
+  TokenSlot->setAlignment(PtrAlign);
+  auto *Hooks = B.CreateCall(Enter, {HooksSlot, TokenSlot}, "hooks");
   SmallVector<Value *> Args;
   for (Argument &A : Guard->args())
     Args.push_back(&A);
@@ -229,7 +235,9 @@ Constant *prepareFunction(Function &F, StructType *Record,
     BodyInvoke->setAttributes(Body->getAttributes());
 
     B.SetInsertPoint(NormalBB);
-    auto *ExitCall = B.CreateCall(Exit, {Hooks});
+    auto *Token = B.CreateLoad(I64, TokenSlot, "token");
+    Token->setAlignment(PtrAlign);
+    auto *ExitCall = B.CreateCall(Exit, {Hooks, Token});
     if (BodyInvoke->getType()->isVoidTy())
       ExitCall->setTailCall();
     emitReturn(B, BodyInvoke);
@@ -238,13 +246,17 @@ Constant *prepareFunction(Function &F, StructType *Record,
     auto *LPadTy = StructType::get(C, {Ptr, Type::getInt32Ty(C)});
     auto *LPad = B.CreateLandingPad(LPadTy, 0, "lpad");
     LPad->setCleanup(true);
-    B.CreateCall(Exit, {Hooks});
+    auto *LpadToken = B.CreateLoad(I64, TokenSlot, "token");
+    LpadToken->setAlignment(PtrAlign);
+    B.CreateCall(Exit, {Hooks, LpadToken});
     B.CreateResume(LPad);
   } else {
     auto *BodyCall = B.CreateCall(Body, Args);
     BodyCall->setCallingConv(Body->getCallingConv());
     BodyCall->setAttributes(Body->getAttributes());
-    auto *ExitCall = B.CreateCall(Exit, {Hooks});
+    auto *Token = B.CreateLoad(I64, TokenSlot, "token");
+    Token->setAlignment(PtrAlign);
+    auto *ExitCall = B.CreateCall(Exit, {Hooks, Token});
     if (BodyCall->getType()->isVoidTy())
       ExitCall->setTailCall();
     emitReturn(B, BodyCall);
@@ -351,10 +363,11 @@ public:
     auto *Table = new GlobalVariable(M, TableTy, true,
                                      GlobalValue::InternalLinkage,
                                      PoisonValue::get(TableTy), "__dc_functions");
-    auto *EnterTy = FunctionType::get(Ptr, {Ptr}, false);
+    auto *EnterTy = FunctionType::get(Ptr, {Ptr, Ptr}, false);
+    auto *ExitTy = FunctionType::get(Type::getVoidTy(C), {Ptr, I64}, false);
     auto *VoidPtrTy = FunctionType::get(Type::getVoidTy(C), {Ptr}, false);
     FunctionCallee Enter = M.getOrInsertFunction("__dc_enter", EnterTy);
-    FunctionCallee Exit = M.getOrInsertFunction("__dc_exit", VoidPtrTy);
+    FunctionCallee Exit = M.getOrInsertFunction("__dc_exit", ExitTy);
     if (auto *ExitFn = dyn_cast<Function>(Exit.getCallee()))
       ExitFn->addFnAttr(Attribute::NoUnwind);
 

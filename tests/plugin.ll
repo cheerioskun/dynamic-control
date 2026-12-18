@@ -121,22 +121,27 @@ define i64 @may_throw(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
 ; CHECK: ret i64
 ; CHECK-LABEL: define internal i64 @work.dc_guard(
 ; CHECK-SAME: #[[WATTR]]
-; CHECK: %hooks = call ptr @__dc_enter(ptr @work.dc_hooks)
+; CHECK: %token_slot = alloca i64, align 8
+; CHECK-NEXT: %hooks = call ptr @__dc_enter(ptr @work.dc_hooks, ptr %token_slot)
 ; CHECK-NEXT: [[BODY:%.*]] = call i64 @work.dc_body(
-; CHECK-NEXT: call void @__dc_exit(ptr %hooks)
+; CHECK-NEXT: %token = load i64, ptr %token_slot, align 8
+; CHECK-NEXT: call void @__dc_exit(ptr %hooks, i64 %token)
 ; CHECK-NEXT: ret i64 [[BODY]]
 ; CHECK-LABEL: define internal i64 @may_throw.dc_guard(
 ; CHECK-SAME: personality ptr @__gxx_personality_v0
-; CHECK: %hooks = call ptr @__dc_enter(ptr @may_throw.dc_hooks)
+; CHECK: %token_slot = alloca i64, align 8
+; CHECK-NEXT: %hooks = call ptr @__dc_enter(ptr @may_throw.dc_hooks, ptr %token_slot)
 ; CHECK-NEXT: [[MT_BODY:%.*]] = invoke i64 @may_throw.dc_body(
 ; CHECK-NEXT: to label %normal unwind label %lpad
 ; CHECK: normal:
-; CHECK-NEXT: call void @__dc_exit(ptr %hooks)
+; CHECK-NEXT: %token = load i64, ptr %token_slot, align 8
+; CHECK-NEXT: call void @__dc_exit(ptr %hooks, i64 %token)
 ; CHECK-NEXT: ret i64 [[MT_BODY]]
 ; CHECK: lpad:
 ; CHECK-NEXT: [[LP:%.*]] = landingpad { ptr, i32 }
 ; CHECK-NEXT: cleanup
-; CHECK-NEXT: call void @__dc_exit(ptr %hooks)
+; CHECK-NEXT: [[LP_TOK:%.*]] = load i64, ptr %token_slot, align 8
+; CHECK-NEXT: call void @__dc_exit(ptr %hooks, i64 [[LP_TOK]])
 ; CHECK-NEXT: resume { ptr, i32 } [[LP]]
 ; CHECK-LABEL: define internal void @__dc_init(
 ; CHECK: call void @__dc_register_module(ptr @__dc_module)
@@ -155,14 +160,16 @@ define i64 @may_throw(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
 ; OPT: musttail call i64 @may_throw.dc_guard(
 ; OPT-LABEL: define internal i64 @may_throw.dc_body(
 ; OPT-LABEL: define internal i64 @work.dc_guard(
-; OPT: call ptr @__dc_enter(
+; OPT: alloca i64, align 8
+; OPT: call ptr @__dc_enter(ptr @work.dc_hooks, ptr
 ; OPT: call i64 @work.dc_body(
-; OPT: call void @__dc_exit(
+; OPT: call void @__dc_exit(ptr %hooks, i64 {{%.*}})
 ; OPT-LABEL: define internal i64 @may_throw.dc_guard(
-; OPT: call ptr @__dc_enter(
+; OPT: alloca i64, align 8
+; OPT: call ptr @__dc_enter(ptr @may_throw.dc_hooks, ptr
 ; OPT: invoke i64 @may_throw.dc_body(
 ; OPT: landingpad { ptr, i32 }
-; OPT: call void @__dc_exit(
+; OPT: call void @__dc_exit(ptr %hooks, i64 {{%.*}})
 ; OPT: resume { ptr, i32 }
 
 ; OFF-NOT: __dc_
