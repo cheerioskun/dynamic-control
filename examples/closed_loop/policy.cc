@@ -8,6 +8,8 @@ ClosedLoopPolicy::ClosedLoopPolicy(PolicyConfig cfg, ShuntHooks hooks)
   shunt_for_each(
       [](const ShuntFn *fn, void *ctx) noexcept {
         auto *self = static_cast<ClosedLoopPolicy *>(ctx);
+        if (!shunt_attach(fn, &self->hooks_))
+          return true;
         self->sorted_addrs_.push_back(
             {reinterpret_cast<uintptr_t>(fn->body), fn});
         self->states_[fn] = PolicyFunctionState{fn, false, 0, 0};
@@ -19,6 +21,12 @@ ClosedLoopPolicy::ClosedLoopPolicy(PolicyConfig cfg, ShuntHooks hooks)
             [](const AddrEntry &a, const AddrEntry &b) {
               return a.start < b.start;
             });
+}
+
+ClosedLoopPolicy::~ClosedLoopPolicy() {
+  disable_all();
+  for (auto &[fn, st] : states_)
+    shunt_detach(fn);
 }
 
 const ShuntFn *ClosedLoopPolicy::resolve_ip(uintptr_t ip) const noexcept {
@@ -60,7 +68,7 @@ void ClosedLoopPolicy::step(const std::vector<uintptr_t> &ips) {
       ++st.high_windows;
       st.low_windows = 0;
       if (!st.enabled && st.high_windows >= cfg_.enable_streak) {
-        shunt_enable(fn, hooks_);
+        shunt_enable(fn);
         st.enabled = true;
         std::printf("[policy] ENABLE  %s (share=%.1f%%, samples=%zu/%zu)\n",
                     fn->name, share * 100.0, fn_count, resolved_total);

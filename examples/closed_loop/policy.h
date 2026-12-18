@@ -29,6 +29,9 @@ struct PolicyFunctionState {
 class ClosedLoopPolicy {
 public:
   ClosedLoopPolicy(PolicyConfig cfg, ShuntHooks hooks);
+  ~ClosedLoopPolicy();
+  ClosedLoopPolicy(const ClosedLoopPolicy &) = delete;
+  ClosedLoopPolicy &operator=(const ClosedLoopPolicy &) = delete;
 
   // Resolves an interior instruction pointer to its enclosing ShuntFn*.
   const ShuntFn *resolve_ip(uintptr_t ip) const noexcept;

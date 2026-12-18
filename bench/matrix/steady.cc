@@ -30,6 +30,7 @@ struct Desc {
   uintptr_t address;
   const ShuntFn *dc = nullptr;
   int32_t id = 0;
+  ShuntHooks hooks{};
 };
 #include "generated.inc"
 
@@ -73,7 +74,11 @@ static void paired(Desc &d, int payload) {
     a = entry<true>;
     b = leave<true>;
   }
-  shunt_enable(d.dc, {a, b, reinterpret_cast<void *>(intptr_t(d.id))});
+  shunt_disable(d.dc);
+  shunt_detach(d.dc);
+  d.hooks = {a, b, reinterpret_cast<void *>(intptr_t(d.id))};
+  assert(shunt_attach(d.dc, &d.hooks));
+  assert(shunt_enable(d.dc));
 }
 static U cpu_time() {
   timespec t;

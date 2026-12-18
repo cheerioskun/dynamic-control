@@ -2,8 +2,6 @@
 
 #include <cstdint>
 #include <cstring>
-#include <deque>
-#include <mutex>
 #include <type_traits>
 #include <unordered_set>
 
@@ -27,24 +25,6 @@ static_assert(__atomic_always_lock_free(sizeof(const ShuntHooks *), nullptr));
 namespace {
 // Module constructors register their tables before main.
 ShuntModule *modules = nullptr;
-
-// Serializes control-plane updates (shunt_enable / shunt_disable) so concurrent
-// callers cannot interleave hook-pointer and enable-flag stores.
-std::mutex control_mutex;
-
-// Runtime-owned pool of interned ShuntHooks records. std::deque preserves pointer
-// stability across push_back, so in-flight callers always hold valid pointers.
-std::deque<ShuntHooks> hook_pool;
-
-const ShuntHooks *intern_hooks(ShuntHooks hooks) noexcept {
-  for (const auto &entry : hook_pool) {
-    if (entry.enter == hooks.enter && entry.leave == hooks.leave &&
-        entry.ctx == hooks.ctx)
-      return &entry;
-  }
-  hook_pool.push_back(hooks);
-  return &hook_pool.back();
-}
 }
 
 extern "C" void __shunt_register_module(ShuntModule *module) noexcept {
@@ -115,17 +95,41 @@ extern "C" void shunt_for_each(ShuntVisitor visitor, void *ctx) noexcept {
   }
 }
 
-extern "C" void shunt_enable(const ShuntFn *function, ShuntHooks hooks) noexcept {
-  std::lock_guard<std::mutex> lock(control_mutex);
-  const ShuntHooks *stored = intern_hooks(hooks);
-  // Publish hooks before exposing guard so any caller entering guard sees
-  // the matching hook pair.
-  __atomic_store_n(function->hooks, stored, __ATOMIC_RELEASE);
+extern "C" bool shunt_attach(const ShuntFn *function,
+                             const ShuntHooks *hooks) noexcept {
+  if (!function || !hooks)
+    return false;
+  if (__atomic_load_n(function->enabled, __ATOMIC_ACQUIRE) != 0)
+    return false;
+  // Strict single-owner claim: only transition NULL -> hooks while disabled.
+  const ShuntHooks *expected = nullptr;
+  return __atomic_compare_exchange_n(function->hooks, &expected, hooks,
+                                     /*weak=*/false, __ATOMIC_ACQ_REL,
+                                     __ATOMIC_ACQUIRE);
+}
+
+extern "C" bool shunt_detach(const ShuntFn *function) noexcept {
+  if (!function)
+    return false;
+  if (__atomic_load_n(function->enabled, __ATOMIC_ACQUIRE) != 0)
+    return false;
+  const ShuntHooks *prev =
+      __atomic_exchange_n(function->hooks, nullptr, __ATOMIC_ACQ_REL);
+  return prev != nullptr;
+}
+
+extern "C" bool shunt_enable(const ShuntFn *function) noexcept {
+  if (!function)
+    return false;
+  if (!__atomic_load_n(function->hooks, __ATOMIC_ACQUIRE))
+    return false;
   __atomic_store_n(function->enabled, uint8_t{1}, __ATOMIC_RELEASE);
+  return true;
 }
 
 extern "C" void shunt_disable(const ShuntFn *function) noexcept {
-  std::lock_guard<std::mutex> lock(control_mutex);
+  if (!function)
+    return;
   // Only redirect future entries back to body; leave hooks intact so any
   // caller racing into guard still observes a consistent hook pair.
   __atomic_store_n(function->enabled, uint8_t{0}, __ATOMIC_RELEASE);

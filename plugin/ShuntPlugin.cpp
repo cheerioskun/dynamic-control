@@ -320,6 +320,7 @@ bool hasBlockAddressUser(const Function &F) {
 bool isRuntimeSymbol(StringRef Name) {
   return Name.starts_with("__shunt_") || Name == "shunt_find" ||
          Name == "shunt_find_by_addr" || Name == "shunt_for_each" ||
+         Name == "shunt_attach" || Name == "shunt_detach" ||
          Name == "shunt_enable" || Name == "shunt_disable";
 }
 

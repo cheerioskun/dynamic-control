@@ -46,10 +46,14 @@ int main(int argc, char **argv) {
     std::fprintf(stderr, "Expected bench_controlled (and not bench_plain) to be registered\n");
     return 1;
   }
-  if (std::strcmp(mode, "hooked") == 0)
-    shunt_enable(function, kEmptyHooks);
-  else
+  if (std::strcmp(mode, "hooked") == 0) {
+    if (!shunt_attach(function, &kEmptyHooks) || !shunt_enable(function)) {
+      std::fprintf(stderr, "Failed to attach/enable bench_controlled\n");
+      return 1;
+    }
+  } else {
     shunt_disable(function);
+  }
 
   auto *loop = std::strcmp(mode, "baseline") == 0 ? &BM_Call<bench_plain>
                                                  : &BM_Call<bench_controlled>;
