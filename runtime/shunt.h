@@ -85,11 +85,11 @@ const ShuntFn *shunt_find(const char *name) SHUNT_NOEXCEPT;
 const ShuntFn *shunt_find_by_addr(const void *addr) SHUNT_NOEXCEPT;
 void shunt_for_each(ShuntVisitor visitor, void *ctx) SHUNT_NOEXCEPT;
 
-// Control API (serialized internally by a control-plane mutex).
-// ShuntHooks is copied and interned inside the runtime (living until exit); if
-// hooks.ctx is non-null, the caller ensures the pointed-to context stays valid
-// while in-flight calls may still use it.
-void shunt_enable(const ShuntFn *function, ShuntHooks hooks) SHUNT_NOEXCEPT;
+// Control API (lock-free, O(1)).
+// Caller must ensure *hooks and any pointed-to hooks->ctx stay valid while
+// attached and while any in-flight guarded call may still execute.
+void shunt_enable(const ShuntFn *function,
+                  const ShuntHooks *hooks) SHUNT_NOEXCEPT;
 void shunt_disable(const ShuntFn *function) SHUNT_NOEXCEPT;
 
 #ifdef __cplusplus

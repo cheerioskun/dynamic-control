@@ -1,9 +1,11 @@
 #include "shunt.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <thread>
+#include <vector>
 
 // Handwritten dispatcher isolates the runtime from the compiler pass.
 namespace {
@@ -108,36 +110,40 @@ int main() {
   check(visited == 1);
 
   check(dispatch(41) == 42 && counter_a.acquires == 0 && counter_a.releases == 0);
-  shunt_enable(function, hooks_a);
+  shunt_enable(function, &hooks_a);
   check(dispatch(41) == 42 && counter_a.acquires == 1 && counter_a.releases == 1);
-  shunt_enable(function, hooks_b);
+  shunt_enable(function, &hooks_b);
   check(dispatch(41) == 42 && counter_b.acquires == 1 && counter_b.releases == 1);
   shunt_disable(function);
   check(dispatch(41) == 42 && counter_b.acquires == 1 && counter_b.releases == 1);
 
-  shunt_enable(function, hooks_a);
+  shunt_enable(function, &hooks_a);
   disable_in_body = true;
   check(dispatch(41) == 42 && counter_a.acquires == 2 && counter_a.releases == 2);
   disable_in_body = false;
   check(dispatch(41) == 42 && counter_a.acquires == 2 && counter_a.releases == 2);
 
   // Release-only hooks must deterministically receive token == 0 (never stack garbage).
-  shunt_enable(function, hooks_rel_only);
+  shunt_enable(function, &hooks_rel_only);
   check(dispatch(41) == 42 && counter_rel_only.releases == 1 &&
         counter_rel_only.bad_tokens == 0);
   shunt_disable(function);
 
+  // Null handles are safe no-ops.
+  shunt_enable(nullptr, nullptr);
+  shunt_disable(nullptr);
+
   // Concurrent callers + two control-plane threads swapping hooks A/B and disabling.
   std::thread toggler1([&] {
     for (unsigned i = 0; i < 50000; ++i) {
-      shunt_enable(function, hooks_a);
+      shunt_enable(function, &hooks_a);
       shunt_disable(function);
     }
   });
   std::thread toggler2([&] {
     for (unsigned i = 0; i < 50000; ++i) {
-      shunt_enable(function, hooks_b);
-      shunt_enable(function, hooks_a);
+      shunt_enable(function, &hooks_b);
+      shunt_enable(function, &hooks_a);
     }
   });
   for (unsigned i = 0; i < 100000; ++i)
@@ -151,5 +157,51 @@ int main() {
   check(counter_b.acq_token_sum == counter_b.rel_token_sum);
   check(counter_b.bad_tokens == 0);
 
-  std::puts("runtime: lookup, discovery, per-function hooks, tokens, concurrent swapping passed");
+  // Bulk O(1) lock-free enable/disable across 2,553 distinct functions and hooks
+  // (matching Redis 7.2.5's 2,553 prepared functions).
+  constexpr size_t kBulkCount = 2553;
+  std::vector<uint8_t> bulk_enabled(kBulkCount, 0);
+  std::vector<const ShuntHooks *> bulk_hook_slots(kBulkCount, nullptr);
+  std::vector<ShuntHooks> bulk_hooks(kBulkCount);
+  std::vector<ShuntFn> bulk_fns(kBulkCount);
+  for (size_t i = 0; i < kBulkCount; ++i) {
+    bulk_hooks[i] = ShuntHooks{count_acquire, count_release,
+                               reinterpret_cast<void *>(i)};
+    bulk_fns[i] = ShuntFn{
+        "bulk",
+        reinterpret_cast<ShuntEntry>(dispatch),
+        reinterpret_cast<ShuntEntry>(body),
+        reinterpret_cast<ShuntEntry>(guard),
+        &bulk_enabled[i],
+        &bulk_hook_slots[i],
+        0,
+    };
+  }
+  const auto enable_start = std::chrono::steady_clock::now();
+  for (size_t i = 0; i < kBulkCount; ++i)
+    shunt_enable(&bulk_fns[i], &bulk_hooks[i]);
+  const auto enable_end = std::chrono::steady_clock::now();
+  for (size_t i = 0; i < kBulkCount; ++i) {
+    check(bulk_enabled[i] == 1);
+    check(bulk_hook_slots[i] == &bulk_hooks[i]);
+  }
+  const auto disable_start = std::chrono::steady_clock::now();
+  for (size_t i = 0; i < kBulkCount; ++i)
+    shunt_disable(&bulk_fns[i]);
+  const auto disable_end = std::chrono::steady_clock::now();
+  for (size_t i = 0; i < kBulkCount; ++i) {
+    check(bulk_enabled[i] == 0);
+    check(bulk_hook_slots[i] == &bulk_hooks[i]);
+  }
+  const auto enable_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                             enable_end - enable_start)
+                             .count();
+  const auto disable_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                              disable_end - disable_start)
+                              .count();
+  std::printf("runtime: bulk %zu functions enable=%lld us disable=%lld us\n",
+              kBulkCount, static_cast<long long>(enable_us),
+              static_cast<long long>(disable_us));
+
+  std::puts("runtime: lookup, discovery, per-function hooks, tokens, concurrent swapping, bulk passed");
 }
