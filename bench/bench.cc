@@ -8,8 +8,8 @@ extern "C" {
 std::uint64_t bench_plain(std::uint64_t) noexcept;
 std::uint64_t bench_controlled(std::uint64_t) noexcept;
 const char *bench_target_compiler() noexcept;
-void bench_empty_acquire(void *) noexcept;
-void bench_empty_release(void *) noexcept;
+std::uintptr_t bench_empty_acquire(void *) noexcept;
+void bench_empty_release(void *, std::uintptr_t) noexcept;
 }
 
 static const DcHooks kEmptyHooks{bench_empty_acquire, bench_empty_release, nullptr};
