@@ -5,7 +5,7 @@ LLVM_CONFIG ?= $(shell command -v llvm-config 2>/dev/null || echo $(CURDIR)/buil
 LLVM_DIR ?= $(shell "$(LLVM_CONFIG)" --cmakedir 2>/dev/null || echo $(CURDIR)/build/llvm/lib/cmake/llvm)
 LLVM_BIN := $(shell "$(LLVM_CONFIG)" --bindir 2>/dev/null || echo $(CURDIR)/build/llvm/bin)
 CLANG ?= $(LLVM_BIN)/clang++
-PLUGIN := $(CURDIR)/build/plugin/DynamicControlPlugin.so
+PLUGIN := $(CURDIR)/build/plugin/ShuntPlugin.so
 
 all: runtime plugin
 

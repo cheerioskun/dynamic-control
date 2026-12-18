@@ -3,13 +3,13 @@
 End-to-end plumbing verification composing four strictly decoupled components:
 
 1. **Application (`workers.cc`):** Plain, unannotated `cpu_worker` and
-   `mem_worker` compiled with `-fpass-plugin=DynamicControlPlugin.so` (default
+   `mem_worker` compiled with `-fpass-plugin=ShuntPlugin.so` (default
    10-instruction threshold).
 2. **Observer (`perf_sampler.cc`):** Linux `perf_event_open` per-CPU LLC-miss
    (`PERF_COUNT_HW_CACHE_MISSES`) IP sampler writing into `mmap` ring buffers.
-3. **Policy (`policy.cc`):** Resolves sampled interior IPs to `DcFunction*` via
-   `dc_for_each` + binary search, then applies hysteresis to call
-   `dc_enable`/`dc_disable`.
+3. **Policy (`policy.cc`):** Resolves sampled interior IPs to `ShuntFn*` via
+   `shunt_for_each` + binary search, then applies hysteresis to call
+   `shunt_enable`/`shunt_disable`.
 4. **Limiter (`acc`):** Standalone adaptive semaphore backed by Linux
    `uncore_imc_*` / `amd_df` DRAM bandwidth counters (`AccCachedSensor`).
 
@@ -19,7 +19,7 @@ End-to-end plumbing verification composing four strictly decoupled components:
 make plugin
 cmake -S examples/closed_loop -B build/closed_loop -DCMAKE_BUILD_TYPE=Release \
   -DDC_CLANG="$(llvm-config --bindir)/clang++" \
-  -DDC_PLUGIN="$PWD/build/plugin/DynamicControlPlugin.so"
+  -DDC_PLUGIN="$PWD/build/plugin/ShuntPlugin.so"
 cmake --build build/closed_loop --parallel
 sudo ./build/closed_loop/closed_loop_demo
 ```

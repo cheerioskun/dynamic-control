@@ -1,6 +1,6 @@
 set(DC_CLANG "" CACHE FILEPATH "Clang++ used to compile benchmark targets with the pass plugin")
-set(DC_PLUGIN "${PROJECT_SOURCE_DIR}/build/plugin/DynamicControlPlugin.so" CACHE FILEPATH
-    "Path to DynamicControlPlugin.so")
+set(DC_PLUGIN "${PROJECT_SOURCE_DIR}/build/plugin/ShuntPlugin.so" CACHE FILEPATH
+    "Path to ShuntPlugin.so")
 option(DC_LTO "Build targets, harness, and runtime with full LTO (use DC_CLANG as CXX)" OFF)
 option(DC_BUILD_XRAY "Build the optional LLVM XRay comparison benchmark when supported" ON)
 
@@ -11,7 +11,7 @@ if(NOT EXISTS "${DC_CLANG}")
   message(FATAL_ERROR "clang++ not found; install clang or set DC_CLANG")
 endif()
 if(NOT EXISTS "${DC_PLUGIN}")
-  message(FATAL_ERROR "DynamicControlPlugin not found at ${DC_PLUGIN}; run make plugin first")
+  message(FATAL_ERROR "ShuntPlugin not found at ${DC_PLUGIN}; run make plugin first")
 endif()
 
 include(FetchContent)
@@ -46,7 +46,7 @@ add_custom_command(OUTPUT "${plain_object}"
 
 set(target_object "${CMAKE_CURRENT_BINARY_DIR}/targets.o")
 add_custom_command(OUTPUT "${target_object}"
-  COMMAND "${CMAKE_COMMAND}" -E env DC_MIN_INSTS=1
+  COMMAND "${CMAKE_COMMAND}" -E env SHUNT_MIN_INSTS=1
           "${DC_CLANG}" ${common_target_flags}
           "-fpass-plugin=${DC_PLUGIN}"
           -c "${CMAKE_CURRENT_SOURCE_DIR}/targets.cc" -o "${target_object}"
@@ -59,9 +59,9 @@ add_executable(dc_bench bench.cc empty_hooks.cc "${plain_object}" "${target_obje
 set_target_properties(dc_bench PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
   INTERPROCEDURAL_OPTIMIZATION FALSE)
-target_link_libraries(dc_bench PRIVATE dynamic_control benchmark::benchmark)
+target_link_libraries(dc_bench PRIVATE shunt benchmark::benchmark)
 if(DC_LTO)
-  target_compile_options(dynamic_control PRIVATE -flto=full)
+  target_compile_options(shunt PRIVATE -flto=full)
   target_compile_options(dc_bench PRIVATE -flto=full)
   target_link_options(dc_bench PRIVATE -flto=full)
   get_filename_component(dc_tools "${DC_CLANG}" DIRECTORY)

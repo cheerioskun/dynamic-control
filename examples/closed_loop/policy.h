@@ -1,7 +1,7 @@
 #ifndef EXAMPLES_CLOSED_LOOP_POLICY_H
 #define EXAMPLES_CLOSED_LOOP_POLICY_H
 
-#include "dynamic_control.h"
+#include "shunt.h"
 
 #include <cstdint>
 #include <string>
@@ -18,22 +18,22 @@ struct PolicyConfig {
 };
 
 struct PolicyFunctionState {
-  const DcFunction *fn = nullptr;
+  const ShuntFn *fn = nullptr;
   bool enabled = false;
   unsigned high_windows = 0;
   unsigned low_windows = 0;
 };
 
-// Maps sampled IPs to registered DcFunctions and applies hysteresis to
-// dynamically enable/disable the provided DcHooks.
+// Maps sampled IPs to registered ShuntFns and applies hysteresis to
+// dynamically enable/disable the provided ShuntHooks.
 class ClosedLoopPolicy {
 public:
-  ClosedLoopPolicy(PolicyConfig cfg, DcHooks hooks);
+  ClosedLoopPolicy(PolicyConfig cfg, ShuntHooks hooks);
 
-  // Resolves an interior instruction pointer to its enclosing DcFunction*.
-  const DcFunction *resolve_ip(uintptr_t ip) const noexcept;
+  // Resolves an interior instruction pointer to its enclosing ShuntFn*.
+  const ShuntFn *resolve_ip(uintptr_t ip) const noexcept;
 
-  // Evaluates one window of sampled IPs and calls dc_enable / dc_disable.
+  // Evaluates one window of sampled IPs and calls shunt_enable / shunt_disable.
   void step(const std::vector<uintptr_t> &ips);
 
   // Disables all currently enabled functions cleanly.
@@ -45,13 +45,13 @@ public:
 private:
   struct AddrEntry {
     uintptr_t start;
-    const DcFunction *fn;
+    const ShuntFn *fn;
   };
 
   PolicyConfig cfg_;
-  DcHooks hooks_;
+  ShuntHooks hooks_;
   std::vector<AddrEntry> sorted_addrs_;
-  std::unordered_map<const DcFunction *, PolicyFunctionState> states_;
+  std::unordered_map<const ShuntFn *, PolicyFunctionState> states_;
 };
 
 #endif

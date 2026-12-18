@@ -22,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends kmod procps ipr
         MODE=hardcoded DC_ROOT=/opt/dynamic-control DC_CXX=clang++ DC_ARCH=x86-64-v2 -j16 \
     && make -C /local/shenango/breakwater/apps/netbench/src -f Makefile.parity \
         MODE=auto DC_ROOT=/opt/dynamic-control DC_CXX=clang++ \
-        DC_PLUGIN=/opt/dynamic-control/build/plugin/DynamicControlPlugin.so \
+        DC_PLUGIN=/opt/dynamic-control/build/plugin/ShuntPlugin.so \
         DC_ARCH=x86-64-v2 -j16 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=cloudlab node.py container.py /opt/shenango-recipe/

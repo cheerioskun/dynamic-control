@@ -1,6 +1,6 @@
 #include "acc_semaphore.h"
 #include "acc_sensor.h"
-#include "dynamic_control.h"
+#include "shunt.h"
 #include "perf_sampler.h"
 #include "policy.h"
 
@@ -83,9 +83,9 @@ int main(int argc, char **argv) {
 
   std::printf("closed_loop: cpu_threads=%u mem_threads=%u\n", n_cpu_threads,
               n_mem_threads);
-  std::printf("closed_loop: registered DcFunctions:");
-  dc_for_each(
-      [](const DcFunction *fn, void *) noexcept {
+  std::printf("closed_loop: registered ShuntFns:");
+  shunt_for_each(
+      [](const ShuntFn *fn, void *) noexcept {
         std::printf(" %s", fn->name);
         return true;
       },
@@ -121,9 +121,9 @@ int main(int argc, char **argv) {
     std::puts("closed_loop: perf_event_open sampler unavailable (run with sudo on bare-metal Linux)");
   }
 
-  // Policy: composes dynamic-control + acc with zero coupling inside either lib.
+  // Policy: composes shunt + acc with zero coupling inside either lib.
   PolicyConfig pcfg{};
-  ClosedLoopPolicy policy(pcfg, DcHooks{sem_acquire_hook, sem_release_hook, sem});
+  ClosedLoopPolicy policy(pcfg, ShuntHooks{sem_acquire_hook, sem_release_hook, sem});
 
   // Allocate per-thread 32 MiB buffers for mem_worker (exceeds L3 cache).
   constexpr size_t kBufElements = (32 * 1024 * 1024) / sizeof(uint64_t);

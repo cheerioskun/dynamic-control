@@ -22,7 +22,7 @@ From the repository root, using a separate writable output mount:
 mkdir -p build/matrix-runs
 docker run --rm --platform linux/arm64 \
   -v "$PWD:/src:ro" -v "$PWD/build/matrix-runs:/out" \
-  dynamic-control:latest bash /src/bench/matrix/run-linux.sh /out/run1
+  shunt:latest bash /src/bench/matrix/run-linux.sh /out/run1
 python3 bench/matrix/analyze.py build/matrix-runs/run1 build/matrix-runs/summary
 uv run --isolated --with matplotlib -- python bench/matrix/plot.py build/matrix-runs/summary --subtitle "Apple M5  ·  ARM64 Linux guest  ·  one controller and one caller"
 ```
@@ -33,7 +33,7 @@ uv run --isolated --with matplotlib -- python bench/matrix/plot.py build/matrix-
 - `first-enable.csv` only aggregates the `n=0` isolated series (since cold first-enable runs before worker threads start).
 - `api.csv` includes matched sham trials (`sham=1`) for `callers=0, 1, 3`, and `api-net.csv` reports paired `real - sham` differences to separate toggle work from clock quantization.
 - `sustained()` credits dwell time to the held state and splits toggle API duration 50/50 across old and new state so asymmetric enable/disable durations do not skew `on_fraction`.
-- `pairing.csv` tests live entry/exit hook atomicity under rapid toggling (`dc_enable`/`dc_disable` vs. `__xray_patch_function`/`__xray_unpatch_function`).
-- `steady` uses `DC_MIN_INSTS=0` (same as `toggle`) and exposes generated guards via `llvm-objcopy` for the direct-call control.
+- `pairing.csv` tests live entry/exit hook atomicity under rapid toggling (`shunt_enable`/`shunt_disable` vs. `__xray_patch_function`/`__xray_unpatch_function`).
+- `steady` uses `SHUNT_MIN_INSTS=0` (same as `toggle`) and exposes generated guards via `llvm-objcopy` for the direct-call control.
 
 [Measured M5 results and experiment definitions](../../results/hook-overhead/m5-linux-matrix/README.md)

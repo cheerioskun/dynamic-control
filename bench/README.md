@@ -16,7 +16,7 @@ make plugin
 cmake -S . -B build/bench -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DDC_BUILD_BENCH=ON -DBUILD_TESTING=OFF \
   -DDC_CLANG="$(llvm-config --bindir)/clang++" \
-  -DDC_PLUGIN="$PWD/build/plugin/DynamicControlPlugin.so"
+  -DDC_PLUGIN="$PWD/build/plugin/ShuntPlugin.so"
 cmake --build build/bench --parallel
 python3 bench/run.py
 ```
