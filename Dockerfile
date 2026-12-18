@@ -12,7 +12,8 @@ COPY . .
 RUN make test test-plugin test-acc
 CMD ["/bin/bash"]
 
-# Optional x86-64 image; the named context keeps the host recipe in its own repo.
+# Optional archival x86-64 image from the pre-rename Shenango netbench study;
+# results/netbench-shenango/netbench.patch targets the historical dc_* API.
 FROM microbench AS shenango
 COPY --from=cloudlab setup.sh compatibility.patch /opt/shenango-recipe/
 RUN apt-get update && apt-get install -y --no-install-recommends kmod procps iproute2 \
@@ -22,7 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends kmod procps ipr
         MODE=hardcoded DC_ROOT=/opt/dynamic-control DC_CXX=clang++ DC_ARCH=x86-64-v2 -j16 \
     && make -C /local/shenango/breakwater/apps/netbench/src -f Makefile.parity \
         MODE=auto DC_ROOT=/opt/dynamic-control DC_CXX=clang++ \
-        DC_PLUGIN=/opt/dynamic-control/build/plugin/DynamicControlPlugin.so \
+        DC_PLUGIN=/opt/dynamic-control/build/plugin/ShuntPlugin.so \
         DC_ARCH=x86-64-v2 -j16 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=cloudlab node.py container.py /opt/shenango-recipe/

@@ -1,4 +1,4 @@
-#include "dynamic_control.h"
+#include "shunt.h"
 #include "fixture.h"
 #include <algorithm>
 #include <array>
@@ -28,7 +28,7 @@ struct Case {
 struct Desc {
   const char *name;
   uintptr_t address;
-  const DcFunction *dc = nullptr;
+  const ShuntFn *dc = nullptr;
   int32_t id = 0;
 };
 #include "generated.inc"
@@ -63,8 +63,8 @@ static uintptr_t empty_enter(void *) { return 0; }
 static void empty_leave(void *, uintptr_t) {}
 static void xempty(int32_t, XRayEntryType) {}
 static void paired(Desc &d, int payload) {
-  DcAcquire a = empty_enter;
-  DcRelease b = empty_leave;
+  ShuntEnterFn a = empty_enter;
+  ShuntLeaveFn b = empty_leave;
   if (payload == 1) {
     a = entry<false>;
     b = leave<false>;
@@ -73,7 +73,7 @@ static void paired(Desc &d, int payload) {
     a = entry<true>;
     b = leave<true>;
   }
-  dc_enable(d.dc, {a, b, reinterpret_cast<void *>(intptr_t(d.id))});
+  shunt_enable(d.dc, {a, b, reinterpret_cast<void *>(intptr_t(d.id))});
 }
 static U cpu_time() {
   timespec t;
@@ -106,7 +106,7 @@ int main(int argc, char **argv) {
     ids[__xray_function_address(i)] = i;
   assert(ids.size() == std::size(descs));
   for (auto &d : descs) {
-    d.dc = dc_find(d.name);
+    d.dc = shunt_find(d.name);
     d.id = ids.at(d.address);
     assert(d.dc && d.id);
   }
@@ -137,7 +137,7 @@ int main(int argc, char **argv) {
     }
     assert(__xray_unpatch() == SUCCESS);
     for (auto &d : descs)
-      dc_disable(d.dc);
+      shunt_disable(d.dc);
     for (auto f : {xr_u1, dc_u1, plain_u1})
       check_events(descs[0], f, false, false);
   }
@@ -185,7 +185,7 @@ int main(int argc, char **argv) {
       if (dc)
         paired(d, p);
       else
-        dc_disable(d.dc);
+        shunt_disable(d.dc);
     }
     if (j.size) {
       for (size_t i = 0; i < order.size(); i++)

@@ -4,7 +4,7 @@
 extern "C" {
 
 // Pure CPU-bound work (zero DRAM traffic, >= 10 IR instructions).
-// Compiled with -fpass-plugin=DynamicControlPlugin.so (no annotations!).
+// Compiled with -fpass-plugin=ShuntPlugin.so (no annotations!).
 __attribute__((noinline))
 uint64_t cpu_worker(uint64_t seed, uint64_t iters) noexcept {
   uint64_t x = seed | 1ull;
@@ -19,8 +19,8 @@ uint64_t cpu_worker(uint64_t seed, uint64_t iters) noexcept {
 }
 
 // Memory-bandwidth-bound work (explicit cache-line read-modify-write loop so
-// LLC misses occur directly inside mem_worker.dc_body, >= 10 IR instructions).
-// Compiled with -fpass-plugin=DynamicControlPlugin.so (no annotations!).
+// LLC misses occur directly inside mem_worker.shunt_body, >= 10 IR instructions).
+// Compiled with -fpass-plugin=ShuntPlugin.so (no annotations!).
 __attribute__((noinline))
 uint64_t mem_worker(uint64_t *buf, size_t count) noexcept {
   uint64_t sum = 0;

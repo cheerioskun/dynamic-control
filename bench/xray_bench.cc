@@ -24,8 +24,8 @@ int main(int argc, char **argv) {
   const char *mode = nullptr;
   int remaining = 1;
   for (int i = 1; i < argc; ++i) {
-    if (std::strncmp(argv[i], "--dc-mode=", 10) == 0) {
-      mode = argv[i] + 10;
+    if (std::strncmp(argv[i], "--shunt-mode=", 13) == 0) {
+      mode = argv[i] + 13;
     } else {
       argv[remaining++] = argv[i];
     }
@@ -34,7 +34,7 @@ int main(int argc, char **argv) {
   argv[argc] = nullptr;
   if (!mode || (std::strcmp(mode, "xray-unhooked") != 0 &&
                 std::strcmp(mode, "xray-hooked") != 0)) {
-    std::fprintf(stderr, "Usage: %s --dc-mode=xray-unhooked|xray-hooked [benchmark options]\n", argv[0]);
+    std::fprintf(stderr, "Usage: %s --shunt-mode=xray-unhooked|xray-hooked [benchmark options]\n", argv[0]);
     return 1;
   }
 
@@ -55,7 +55,7 @@ int main(int argc, char **argv) {
   }
 
   benchmark::RegisterBenchmark(mode, &BM_XRay)->Unit(benchmark::kNanosecond);
-  benchmark::AddCustomContext("dc_mode", mode);
+  benchmark::AddCustomContext("shunt_mode", mode);
   benchmark::AddCustomContext("hook_backend", "xray-empty");
   benchmark::AddCustomContext("target_compiler", bench_xray_compiler());
   benchmark::Initialize(&argc, argv);

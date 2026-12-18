@@ -47,7 +47,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--clang", type=Path, default=default_clang())
     parser.add_argument("--plugin", type=Path,
-                        default=ROOT / "build/plugin/DynamicControlPlugin.so")
+                        default=ROOT / "build/plugin/ShuntPlugin.so")
     parser.add_argument("--cxx", default=os.environ.get("CXX", "c++"))
     parser.add_argument("--lto", choices=("full", "thin"))
     args = parser.parse_args()
@@ -79,10 +79,10 @@ def main():
     filecheck = find_tool(tools, "FileCheck")
     if opt and filecheck:
         ir_test = ROOT / "tests/plugin.ll"
-        run_pipe([opt, f"-load-pass-plugin={plugin}", "-passes=dynamic-control-plugin",
+        run_pipe([opt, f"-load-pass-plugin={plugin}", "-passes=shunt-plugin",
                   "-verify-each", "-S", ir_test], [filecheck, ir_test])
         run_pipe([opt, f"-load-pass-plugin={plugin}",
-                  "-passes=dynamic-control-plugin,dynamic-control-plugin", "-verify-each", "-S", ir_test],
+                  "-passes=shunt-plugin,shunt-plugin", "-verify-each", "-S", ir_test],
                  [filecheck, ir_test])
         run_pipe([opt, f"-load-pass-plugin={plugin}", "-passes=default<O2>",
                   "-verify-each", "-S", ir_test], [filecheck, ir_test, "--check-prefix=OPT"])
@@ -90,7 +90,7 @@ def main():
                  [filecheck, ir_test, "--check-prefix=OFF"])
 
     enable_all_flags = [f"-fpass-plugin={plugin}"]
-    min_insts_env = {**os.environ, "DC_MIN_INSTS": "1"}
+    min_insts_env = {**os.environ, "SHUNT_MIN_INSTS": "1"}
     for level in (0, 2):
         for enabled in (False, True):
             label = f"O{level}-{'on' if enabled else 'off'}"
@@ -107,12 +107,12 @@ def main():
             exe = output / f"smoke-{label}"
             run([args.cxx, *target_flags, *lto_flags, *link_flags,
                  "-std=c++17", "-O2", "-pthread", "-Iruntime",
-                 ROOT / "runtime/dynamic_control.cc", ROOT / "tests/smoke.cc",
+                 ROOT / "runtime/shunt.cc", ROOT / "tests/smoke.cc",
                  *objects, "-o", exe])
             run([exe] + ([] if enabled else ["--expect-unprepared"]))
 
-    # Verify default threshold (10) at O2 without overriding DC_MIN_INSTS.
-    default_env = {k: v for k, v in os.environ.items() if k != "DC_MIN_INSTS"}
+    # Verify default threshold (10) at O2 without overriding SHUNT_MIN_INSTS.
+    default_env = {k: v for k, v in os.environ.items() if k != "SHUNT_MIN_INSTS"}
     default_objects = []
     for source in ("targets", "targets_extra"):
         obj = output / f"{source}-O2-default.o"
@@ -123,7 +123,7 @@ def main():
     default_exe = output / "smoke-O2-default"
     run([args.cxx, *target_flags, *lto_flags, *link_flags,
          "-std=c++17", "-O2", "-pthread", "-Iruntime",
-         ROOT / "runtime/dynamic_control.cc", ROOT / "tests/smoke.cc",
+         ROOT / "runtime/shunt.cc", ROOT / "tests/smoke.cc",
          *default_objects, "-o", default_exe])
     run([default_exe, "--expect-default-threshold"])
 
@@ -150,7 +150,7 @@ def main():
     comdat_main = output / "comdat_main.cc"
     comdat_main.write_text(
         '#include "comdat_test.h"\n'
-        '#include "dynamic_control.h"\n'
+        '#include "shunt.h"\n'
         '#include <cstdlib>\n'
         '#include <cstring>\n'
         'static int g_acq = 0, g_rel = 0;\n'
@@ -158,15 +158,15 @@ def main():
         'static void rel(void *, uintptr_t) noexcept { ++g_rel; }\n'
         'int main() {\n'
         '  struct State { int count = 0; const char *name = nullptr; } st;\n'
-        '  dc_for_each([](const DcFunction *f, void *ctx) noexcept {\n'
+        '  shunt_for_each([](const ShuntFn *f, void *ctx) noexcept {\n'
         '    auto *s = static_cast<State *>(ctx);\n'
         '    if (std::strstr(f->name, "comdat_fn")) { s->count++; s->name = f->name; }\n'
         '    return true;\n'
         '  }, &st);\n'
         '  if (st.count != 1 || !st.name) std::abort();\n'
-        '  const DcFunction *fn = dc_find(st.name);\n'
+        '  const ShuntFn *fn = shunt_find(st.name);\n'
         '  if (!fn) std::abort();\n'
-        '  dc_enable(fn, DcHooks{acq, rel, nullptr});\n'
+        '  shunt_enable(fn, ShuntHooks{acq, rel, nullptr});\n'
         '  volatile uint64_t r1 = call_comdat_a(10);\n'
         '  volatile uint64_t r2 = call_comdat_b(20);\n'
         '  (void)r1; (void)r2;\n'
@@ -182,7 +182,7 @@ def main():
     for label, pair in (("ab", (obj_a, obj_b)), ("ba", (obj_b, obj_a))):
         cexe = output / f"comdat-{label}"
         run([args.cxx, *target_flags, *lto_flags, *link_flags, "-std=c++17", "-O2", "-pthread",
-             "-Iruntime", f"-I{output}", ROOT / "runtime/dynamic_control.cc", comdat_main,
+             "-Iruntime", f"-I{output}", ROOT / "runtime/shunt.cc", comdat_main,
              pair[0], pair[1], "-o", cexe])
         run([cexe])
 
@@ -190,7 +190,7 @@ def main():
     # -fno-omit-frame-pointer / uwtable unwinding stays intact inside hooks.
     safety_cc = output / "safety_test.cc"
     safety_cc.write_text(
-        '#include "dynamic_control.h"\n'
+        '#include "shunt.h"\n'
         '#include <cstdint>\n'
         '#include <cstdlib>\n'
         '#include <execinfo.h>\n'
@@ -217,10 +217,10 @@ def main():
         'int main() {\n'
         '  uint8_t prog[] = {0, 1, 0, 1, 2};\n'
         '  if (cg_eval(prog, 5) != 119) std::abort();\n'
-        '  if (dc_find("cg_eval") != nullptr) std::abort();\n'
-        '  const DcFunction *fn = dc_find("leaf_fn");\n'
+        '  if (shunt_find("cg_eval") != nullptr) std::abort();\n'
+        '  const ShuntFn *fn = shunt_find("leaf_fn");\n'
         '  if (!fn) std::abort();\n'
-        '  dc_enable(fn, DcHooks{hook_bt, nullptr, nullptr});\n'
+        '  shunt_enable(fn, ShuntHooks{hook_bt, nullptr, nullptr});\n'
         '  volatile uint64_t r = mid_fn(41); (void)r;\n'
         '  if (g_bt < 5) std::abort();\n'
         '  return 0;\n'
@@ -233,13 +233,13 @@ def main():
          "-Iruntime", "-c", safety_cc, "-o", safety_obj], env=min_insts_env)
     run([args.cxx, *target_flags, *lto_flags, *link_flags, "-std=c++17", "-O2",
          "-fno-omit-frame-pointer", "-pthread", "-Iruntime",
-         ROOT / "runtime/dynamic_control.cc", safety_obj, "-o", safety_exe])
+         ROOT / "runtime/shunt.cc", safety_obj, "-o", safety_exe])
     run([safety_exe])
 
     # Verify C++ exception handling (invoke + cleanup landingpad):
-    # - body throws -> __dc_exit still runs (0 permit tears), RAII cleans up
-    # - acquire throws (load shedding) -> body & __dc_exit skipped, outer
-    #   guarded caller's landingpad still runs its __dc_exit cleanly
+    # - body throws -> __shunt_fn_leave still runs (0 permit tears), RAII cleans up
+    # - acquire throws (load shedding) -> body & __shunt_fn_leave skipped, outer
+    #   guarded caller's landingpad still runs its __shunt_fn_leave cleanly
     # - disabled throwing function unwinds cleanly through musttail fast path
     eh_targets = output / "eh_targets.cc"
     eh_targets.write_text(
@@ -271,7 +271,7 @@ def main():
     )
     eh_main = output / "eh_main.cc"
     eh_main.write_text(
-        '#include "dynamic_control.h"\n'
+        '#include "shunt.h"\n'
         '#include <cstdint>\n'
         '#include <cstdlib>\n'
         '#include <cstring>\n'
@@ -306,11 +306,11 @@ def main():
         '}\n'
         'static void check(bool ok) { if (!ok) std::abort(); }\n'
         'int main() {\n'
-        '  const DcFunction *fn_inner = dc_find("eh_inner");\n'
-        '  const DcFunction *fn_outer = dc_find("eh_outer");\n'
-        '  const DcFunction *fn_void = dc_find("eh_void_throw");\n'
+        '  const ShuntFn *fn_inner = shunt_find("eh_inner");\n'
+        '  const ShuntFn *fn_outer = shunt_find("eh_outer");\n'
+        '  const ShuntFn *fn_void = shunt_find("eh_void_throw");\n'
         '  check(fn_inner && fn_outer && fn_void);\n'
-        '  check(dc_can_throw(fn_inner) && dc_can_throw(fn_outer) && dc_can_throw(fn_void));\n'
+        '  check(shunt_can_throw(fn_inner) && shunt_can_throw(fn_outer) && shunt_can_throw(fn_void));\n'
         '  // 1) Disabled throwing function unwinds cleanly via fast musttail.\n'
         '  bool caught = false;\n'
         '  try { eh_outer(10, true); } catch (const std::runtime_error &e) {\n'
@@ -319,9 +319,9 @@ def main():
         '  check(caught && g_raii_destroyed == 2 && g_inner_body_runs == 1);\n'
         '  // 2) Enabled outer + inner: normal return runs paired hooks.\n'
         '  HookCounters oc{0x1111000000000000ULL}, ic{0x2222000000000000ULL}, vc{0x3333000000000000ULL};\n'
-        '  dc_enable(fn_outer, DcHooks{hook_acq, hook_rel, &oc});\n'
-        '  dc_enable(fn_inner, DcHooks{hook_acq, hook_rel, &ic});\n'
-        '  dc_enable(fn_void, DcHooks{hook_acq, hook_rel, &vc});\n'
+        '  shunt_enable(fn_outer, ShuntHooks{hook_acq, hook_rel, &oc});\n'
+        '  shunt_enable(fn_inner, ShuntHooks{hook_acq, hook_rel, &ic});\n'
+        '  shunt_enable(fn_void, ShuntHooks{hook_acq, hook_rel, &vc});\n'
         '  (void)eh_outer(10, false);\n'
         '  check(oc.acq == 1 && oc.rel == 1 && ic.acq == 1 && ic.rel == 1);\n'
         '  check(oc.acq_sum == oc.rel_sum && oc.bad_tokens == 0);\n'
@@ -366,7 +366,7 @@ def main():
         run([args.clang, *target_flags, *lto_flags, "-std=c++17", f"-O{level}",
              *enable_all_flags, "-c", eh_targets, "-o", eh_obj], env=min_insts_env)
         run([args.cxx, *target_flags, *lto_flags, *link_flags, "-std=c++17",
-             "-O2", "-pthread", "-Iruntime", ROOT / "runtime/dynamic_control.cc",
+             "-O2", "-pthread", "-Iruntime", ROOT / "runtime/shunt.cc",
              eh_main, eh_obj, "-o", eh_exe])
         run([eh_exe])
 
@@ -374,9 +374,9 @@ def main():
     # cross-TU helpers inline normally before instrumentation, and surviving
     # functions are registered and hookable at runtime (runtime stays non-LTO).
     if args.lto and platform.system() == "Linux":
-        rt_obj = output / "dynamic_control-nolto.o"
+        rt_obj = output / "shunt-nolto.o"
         run([args.clang, *target_flags, "-std=c++17", "-O2", "-Iruntime",
-             "-c", ROOT / "runtime/dynamic_control.cc", "-o", rt_obj])
+             "-c", ROOT / "runtime/shunt.cc", "-o", rt_obj])
         pl_helper = output / "postlink_helper.cc"
         pl_helper.write_text(
             "#include <cstdint>\n"
@@ -389,7 +389,7 @@ def main():
         )
         pl_main = output / "postlink_main.cc"
         pl_main.write_text(
-            '#include "dynamic_control.h"\n'
+            '#include "shunt.h"\n'
             "#include <cstdint>\n"
             "#include <cstdlib>\n"
             "uint64_t inlineable_helper(uint64_t x) noexcept;\n"
@@ -398,9 +398,9 @@ def main():
             "static uintptr_t acq(void *) noexcept { return static_cast<uintptr_t>(++g_acq); }\n"
             "static void rel(void *, uintptr_t) noexcept { ++g_rel; }\n"
             "int main() {\n"
-            "  const DcFunction *fn = dc_find(\"kept_target\");\n"
+            "  const ShuntFn *fn = shunt_find(\"kept_target\");\n"
             "  if (!fn) std::abort();\n"
-            "  dc_enable(fn, DcHooks{acq, rel, nullptr});\n"
+            "  shunt_enable(fn, ShuntHooks{acq, rel, nullptr});\n"
             "  volatile uint64_t r = kept_target(inlineable_helper(42));\n"
             "  (void)r;\n"
             "  if (g_acq != 1 || g_rel != 1) std::abort();\n"
@@ -455,7 +455,7 @@ def main():
     )
     lat_main = output / "latency_main.cc"
     lat_main.write_text(
-        '#include "dynamic_control.h"\n'
+        '#include "shunt.h"\n'
         '#include <atomic>\n'
         '#include <chrono>\n'
         '#include <cstdint>\n'
@@ -500,16 +500,16 @@ def main():
         '  if (!ok) { std::fprintf(stderr, "latency test failed: %s\\n", msg); std::abort(); }\n'
         '}\n'
         'int main() {\n'
-        '  const DcFunction *f_outer = dc_find("lat_outer");\n'
-        '  const DcFunction *f_inner = dc_find("lat_inner");\n'
-        '  const DcFunction *f_rec = dc_find("lat_recurse");\n'
-        '  const DcFunction *f_thr = dc_find("lat_throwing");\n'
+        '  const ShuntFn *f_outer = shunt_find("lat_outer");\n'
+        '  const ShuntFn *f_inner = shunt_find("lat_inner");\n'
+        '  const ShuntFn *f_rec = shunt_find("lat_recurse");\n'
+        '  const ShuntFn *f_thr = shunt_find("lat_throwing");\n'
         '  check(f_outer && f_inner && f_rec && f_thr, "all targets found");\n'
         '  FnLatency h_outer{"lat_outer"}, h_inner{"lat_inner"}, h_rec{"lat_recurse"}, h_thr{"lat_throwing"};\n'
-        '  dc_enable(f_outer, DcHooks{latency_enter, latency_leave, &h_outer});\n'
-        '  dc_enable(f_inner, DcHooks{latency_enter, latency_leave, &h_inner});\n'
-        '  dc_enable(f_rec, DcHooks{latency_enter, latency_leave, &h_rec});\n'
-        '  dc_enable(f_thr, DcHooks{latency_enter, latency_leave, &h_thr});\n'
+        '  shunt_enable(f_outer, ShuntHooks{latency_enter, latency_leave, &h_outer});\n'
+        '  shunt_enable(f_inner, ShuntHooks{latency_enter, latency_leave, &h_inner});\n'
+        '  shunt_enable(f_rec, ShuntHooks{latency_enter, latency_leave, &h_rec});\n'
+        '  shunt_enable(f_thr, ShuntHooks{latency_enter, latency_leave, &h_thr});\n'
         '  constexpr int kThreads = 4;\n'
         '  constexpr int kIters = 100;\n'
         '  std::vector<std::thread> threads;\n'
@@ -528,7 +528,7 @@ def main():
         '    });\n'
         '  }\n'
         '  for (auto &th : threads) th.join();\n'
-        '  dc_disable(f_outer); dc_disable(f_inner); dc_disable(f_rec); dc_disable(f_thr);\n'
+        '  shunt_disable(f_outer); shunt_disable(f_inner); shunt_disable(f_rec); shunt_disable(f_thr);\n'
         '  check(h_outer.count == kThreads * kIters, "outer count");\n'
         '  check(h_inner.count == kThreads * kIters, "inner count");\n'
         '  check(h_rec.count == kThreads * kIters * 6, "recursive depth-6 count");\n'
@@ -554,7 +554,7 @@ def main():
     run([args.clang, *target_flags, *lto_flags, "-std=c++17", "-O2",
          *enable_all_flags, "-c", lat_targets, "-o", lat_obj], env=min_insts_env)
     run([args.cxx, *target_flags, *lto_flags, *link_flags, "-std=c++17", "-O2",
-         "-pthread", "-Iruntime", ROOT / "runtime/dynamic_control.cc",
+         "-pthread", "-Iruntime", ROOT / "runtime/shunt.cc",
          lat_main, lat_obj, "-o", lat_exe])
     run([lat_exe])
 

@@ -39,7 +39,7 @@ if command -v ninja >/dev/null 2>&1; then
   cmake_gen="Ninja"
 fi
 
-export SRC="$src" BUILD="$build/default" PLUGIN="$build/plugin/DynamicControlPlugin.so"
+export SRC="$src" BUILD="$build/default" PLUGIN="$build/plugin/ShuntPlugin.so"
 mkdir -p "$out"/{evidence,steady,fixed}
 cmake -S "$src/plugin" -B "$build/plugin" -G "$cmake_gen" -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_CXX_COMPILER="$CLANGXX" -DLLVM_DIR="$("$LLVM_CONFIG" --cmakedir)" >"$out/build.log"
@@ -70,10 +70,10 @@ EOF
 sha256sum toggle steady "$build/fixed/steady" "$PLUGIN" >"$out/evidence/binaries.sha256"
 "$LLVM_XRAY" extract toggle >"$out/evidence/toggle-sleds.yaml"
 "$LLVM_XRAY" extract steady >"$out/evidence/steady-sleds.yaml"
-for sym in dc_u1.dc_guard dc_f8.dc_guard dc_ret_hfa.dc_guard dc_u1 xr_u1 __xray_FunctionEntry; do
+for sym in dc_u1.shunt_guard dc_f8.shunt_guard dc_ret_hfa.shunt_guard dc_u1 xr_u1 __xray_FunctionEntry; do
   "$LLVM_OBJDUMP" --disassemble-symbols="$sym" steady
 done >"$out/evidence/disassembly.txt"
-"$LLVM_OBJDUMP" --disassemble-symbols=dc_f8.dc_guard,dc_f8.dc_body,plain_f8,plain_f1 \
+"$LLVM_OBJDUMP" --disassemble-symbols=dc_f8.shunt_guard,dc_f8.shunt_body,plain_f8,plain_f1 \
   "$build/fixed/steady" >"$out/evidence/fixed-disassembly.txt"
 python3 "$src/bench/matrix/run-toggle.py" "$out/toggle"
 python3 "$src/bench/matrix/run-extra.py" "$out/extra"
