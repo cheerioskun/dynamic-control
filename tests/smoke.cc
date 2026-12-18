@@ -29,12 +29,44 @@ struct Counter {
   std::atomic<unsigned> releases{0};
 };
 
-void count_acquire(void *ctx) noexcept {
-  static_cast<Counter *>(ctx)->acquires.fetch_add(1, std::memory_order_relaxed);
+std::uintptr_t count_acquire(void *ctx) noexcept {
+  return static_cast<Counter *>(ctx)->acquires.fetch_add(
+             1, std::memory_order_relaxed) +
+         1;
 }
 
-void count_release(void *ctx) noexcept {
+void count_release(void *ctx, std::uintptr_t) noexcept {
   static_cast<Counter *>(ctx)->releases.fetch_add(1, std::memory_order_relaxed);
+}
+
+struct LifoTokenCheck {
+  std::uintptr_t next_token = 100;
+  std::uintptr_t stack[32]{};
+  unsigned depth = 0;
+  unsigned max_depth = 0;
+  unsigned verified = 0;
+  bool ok = true;
+};
+
+std::uintptr_t lifo_acquire(void *ctx) noexcept {
+  auto *s = static_cast<LifoTokenCheck *>(ctx);
+  std::uintptr_t tok = s->next_token++;
+  if (s->depth < 32)
+    s->stack[s->depth] = tok;
+  ++s->depth;
+  if (s->depth > s->max_depth)
+    s->max_depth = s->depth;
+  return tok;
+}
+
+void lifo_release(void *ctx, std::uintptr_t token) noexcept {
+  auto *s = static_cast<LifoTokenCheck *>(ctx);
+  if (s->depth == 0 || s->depth > 32 || s->stack[s->depth - 1] != token)
+    s->ok = false;
+  else
+    ++s->verified;
+  if (s->depth > 0)
+    --s->depth;
 }
 
 Counter counter_a, counter_b;
@@ -126,11 +158,11 @@ int main(int argc, char **argv) {
   dc_disable(notification);
 
   auto *recursion = find("recursive");
-  dc_enable(recursion, hooks_a);
-  auto before = counter_a.acquires.load();
-  check(recursive(5) == 120 && counter_a.acquires > before &&
-            counter_a.acquires == counter_a.releases,
-        "recursive result and balanced hooks");
+  LifoTokenCheck lifo{};
+  dc_enable(recursion, DcHooks{lifo_acquire, lifo_release, &lifo});
+  check(recursive(5) == 120 && lifo.ok && lifo.depth == 0 &&
+            lifo.verified >= 1 && lifo.max_depth == lifo.verified,
+        "recursive result and LIFO per-invocation tokens");
   dc_disable(recursion);
 
   auto *sum = find("sum10");
@@ -156,7 +188,7 @@ int main(int argc, char **argv) {
 
   disable_current = find("disable_self");
   dc_enable(disable_current, hooks_a);
-  before = counter_a.acquires.load();
+  auto before = counter_a.acquires.load();
   check(disable_self(7) == 8, "disable inside active invocation");
   check(counter_a.acquires == before + 1 && counter_a.releases == counter_a.acquires,
         "active guard still releases after disable");

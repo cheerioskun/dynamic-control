@@ -23,11 +23,12 @@ namespace {
 
 constexpr size_t kMaxSamplesPerThread = 200000;
 
-void sem_acquire_hook(void *ctx) noexcept {
+std::uintptr_t sem_acquire_hook(void *ctx) noexcept {
   acc_sem_wait(static_cast<AccSemaphore *>(ctx));
+  return 0;
 }
 
-void sem_release_hook(void *ctx) noexcept {
+void sem_release_hook(void *ctx, std::uintptr_t) noexcept {
   acc_sem_post(static_cast<AccSemaphore *>(ctx));
 }
 

@@ -10,6 +10,7 @@
 static_assert(std::is_standard_layout_v<DcHooks>);
 static_assert(std::is_standard_layout_v<DcFunction>);
 static_assert(sizeof(DcEntry) == sizeof(void *));
+static_assert(sizeof(uintptr_t) == sizeof(uint64_t));
 static_assert(sizeof(DcFunction) == 7 * sizeof(void *));
 static_assert(offsetof(DcFunction, entry) == sizeof(void *));
 static_assert(offsetof(DcFunction, body) == 2 * sizeof(void *));
@@ -51,19 +52,23 @@ extern "C" void __dc_register_module(DcModule *module) noexcept {
   modules = module;
 }
 
-extern "C" const DcHooks *__dc_enter(const DcHooks *const *hooks_slot) {
+extern "C" const DcHooks *__dc_enter(const DcHooks *const *hooks_slot,
+                                     uintptr_t *token_out) {
   // Pairs with dc_enable()'s release store to enabled when the dispatcher's
   // relaxed load observed 1, ensuring hooks_slot and *hooks are visible.
   __atomic_thread_fence(__ATOMIC_ACQUIRE);
   const DcHooks *hooks = __atomic_load_n(hooks_slot, __ATOMIC_ACQUIRE);
+  uintptr_t token = 0;
   if (hooks && hooks->acquire)
-    hooks->acquire(hooks->ctx);
+    token = hooks->acquire(hooks->ctx);
+  if (token_out)
+    *token_out = token;
   return hooks;
 }
 
-extern "C" void __dc_exit(const DcHooks *hooks) noexcept {
+extern "C" void __dc_exit(const DcHooks *hooks, uintptr_t token) noexcept {
   if (hooks && hooks->release)
-    hooks->release(hooks->ctx);
+    hooks->release(hooks->ctx, token);
 }
 
 extern "C" const DcFunction *dc_find(const char *name) noexcept {

@@ -56,8 +56,8 @@ inlining):
 ```cpp
 #include "dynamic_control.h"
 
-void my_acquire(void *ctx) noexcept { /* e.g., sem->Wait() */ }
-void my_release(void *ctx) noexcept { /* e.g., sem->Post() */ }
+uintptr_t my_acquire(void *ctx) noexcept { /* e.g., sem->Wait(); return start_ns; */ return 0; }
+void my_release(void *ctx, uintptr_t token) noexcept { /* e.g., sem->Post(); */ }
 
 if (const DcFunction *fn = dc_find("target")) {
     dc_enable(fn, DcHooks{my_acquire, my_release, &my_sem});

@@ -42,19 +42,24 @@ static thread_local U pair_matched;
 static thread_local U pair_unmatched_enter;
 static thread_local U pair_unmatched_exit;
 
-static void empty(void *) {}
-static void observe(void *) { ++entries; }
+static uintptr_t empty_acq(void *) { return 0; }
+static void empty_rel(void *, uintptr_t) {}
+static uintptr_t observe(void *) {
+  ++entries;
+  return 0;
+}
 static void xempty(int32_t, XRayEntryType) {}
 static void xobserve(int32_t, XRayEntryType event) {
   if (event == ENTRY)
     ++entries;
 }
-static void dc_pair_enter(void *) {
+static uintptr_t dc_pair_enter(void *) {
   if (pair_depth != 0)
     ++pair_unmatched_enter;
   pair_depth = 1;
+  return 1;
 }
-static void dc_pair_exit(void *) {
+static void dc_pair_exit(void *, uintptr_t) {
   if (pair_depth == 1) {
     pair_depth = 0;
     ++pair_matched;
@@ -103,7 +108,7 @@ struct Control {
       dc_enable(dc,
                 pairing
                     ? DcHooks{dc_pair_enter, dc_pair_exit, nullptr}
-                    : DcHooks{visible ? observe : empty, empty, nullptr});
+                    : DcHooks{visible ? observe : empty_acq, empty_rel, nullptr});
     } else
       dc_disable(dc);
   }

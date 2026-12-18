@@ -16,14 +16,19 @@ extern "C" {
 // restore the original signature. Slot accesses must always be atomic.
 typedef void (*DcEntry)(void);
 
-// Per-function hook callback invoked with the context pointer from DcHooks.
-typedef void (*DcHook)(void *ctx);
+// Per-function entry hook invoked with the context pointer from DcHooks.
+// Returns a 1-word per-invocation token forwarded to the matching DcRelease.
+typedef uintptr_t (*DcAcquire)(void *ctx);
+
+// Per-function exit hook invoked with the context pointer from DcHooks and
+// the token returned by the matching DcAcquire (or 0 if acquire is NULL).
+typedef void (*DcRelease)(void *ctx, uintptr_t token);
 
 // Hook pair attached to a function when enabled. Must remain valid while
 // attached and while any in-flight guarded call may still be executing.
 typedef struct DcHooks {
-  DcHook acquire;
-  DcHook release;
+  DcAcquire acquire;
+  DcRelease release;
   void *ctx;
 } DcHooks;
 
@@ -66,11 +71,14 @@ typedef struct DcModule {
 typedef bool (*DcVisitor)(const DcFunction *function, void *ctx);
 
 // Compiler-called runtime entry points.
-// __dc_enter may propagate an exception thrown by hooks.acquire (e.g., load
-// shedding on an exception-enabled target); __dc_exit must not throw.
+// __dc_enter stores the per-invocation token returned by hooks.acquire into
+// *token_out (0 if acquire is NULL) and may propagate an exception thrown by
+// hooks.acquire (e.g., load shedding on an exception-enabled target);
+// __dc_exit must not throw.
 void __dc_register_module(DcModule *module) DC_NOEXCEPT;
-const DcHooks *__dc_enter(const DcHooks *const *hooks_slot);
-void __dc_exit(const DcHooks *hooks) DC_NOEXCEPT;
+const DcHooks *__dc_enter(const DcHooks *const *hooks_slot,
+                          uintptr_t *token_out);
+void __dc_exit(const DcHooks *hooks, uintptr_t token) DC_NOEXCEPT;
 
 // Discovery API. Call after startup registration. Handles live until exit.
 const DcFunction *dc_find(const char *name) DC_NOEXCEPT;
