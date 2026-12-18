@@ -60,7 +60,7 @@ void ClosedLoopPolicy::step(const std::vector<uintptr_t> &ips) {
       ++st.high_windows;
       st.low_windows = 0;
       if (!st.enabled && st.high_windows >= cfg_.enable_streak) {
-        shunt_enable(fn, hooks_);
+        shunt_enable(fn, &hooks_);
         st.enabled = true;
         std::printf("[policy] ENABLE  %s (share=%.1f%%, samples=%zu/%zu)\n",
                     fn->name, share * 100.0, fn_count, resolved_total);

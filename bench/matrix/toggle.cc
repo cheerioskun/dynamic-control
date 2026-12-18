@@ -105,10 +105,12 @@ struct Control {
         abort();
       }
     } else if (on) {
+      static const ShuntHooks pair_hooks{dc_pair_enter, dc_pair_exit, nullptr};
+      static const ShuntHooks observe_hooks{observe, empty_rel, nullptr};
+      static const ShuntHooks empty_hooks{empty_acq, empty_rel, nullptr};
       shunt_enable(dc,
-                pairing
-                    ? ShuntHooks{dc_pair_enter, dc_pair_exit, nullptr}
-                    : ShuntHooks{visible ? observe : empty_acq, empty_rel, nullptr});
+                   pairing ? &pair_hooks
+                           : (visible ? &observe_hooks : &empty_hooks));
     } else
       shunt_disable(dc);
   }

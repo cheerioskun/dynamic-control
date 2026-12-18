@@ -109,7 +109,7 @@ int main(int argc, char **argv) {
     // Default -shunt-min-insts=10 skips tiny 3-inst controlled() and prepares >=10-inst sum10().
     check(shunt_find("controlled") == nullptr, "tiny function skipped under default threshold");
     const auto *sum = find("sum10");
-    shunt_enable(sum, hooks_a);
+    shunt_enable(sum, &hooks_a);
     check(sum10(1, 2, 3, 4, 5, 6, 7, 8, 9, 10) == 55, "sum10 result");
     check(counter_a.acquires == 1 && counter_a.releases == 1, "sum10 hooked");
     shunt_disable(sum);
@@ -131,7 +131,7 @@ int main(int argc, char **argv) {
   check(count >= 7, "shunt_for_each enumerates both modules");
 
   check(counter_a.acquires == 0 && counter_a.releases == 0, "starts disabled");
-  shunt_enable(function, hooks_a);
+  shunt_enable(function, &hooks_a);
   check(controlled(7) == 22 && counter_a.acquires == 1 && counter_a.releases == 1,
         "enabled direct call");
   auto *address = &controlled;
@@ -140,7 +140,7 @@ int main(int argc, char **argv) {
 
   // Bind a different hook set to a second function concurrently.
   auto *other = find("other_module");
-  shunt_enable(other, hooks_b);
+  shunt_enable(other, &hooks_b);
   check(other_module(7) == 9 && counter_b.acquires == 1 && counter_b.releases == 1,
         "second module with independent hook set");
   check(counter_a.acquires == 2, "independent hook counters do not collide");
@@ -150,7 +150,7 @@ int main(int argc, char **argv) {
         "disabled again");
 
   auto *notification = find("notify");
-  shunt_enable(notification, hooks_a);
+  shunt_enable(notification, &hooks_a);
   std::uint64_t value = 10;
   notify(&value);
   check(value == 11 && counter_a.acquires == 3 && counter_a.releases == 3,
@@ -159,19 +159,20 @@ int main(int argc, char **argv) {
 
   auto *recursion = find("recursive");
   LifoTokenCheck lifo{};
-  shunt_enable(recursion, ShuntHooks{lifo_acquire, lifo_release, &lifo});
+  const ShuntHooks lifo_hooks{lifo_acquire, lifo_release, &lifo};
+  shunt_enable(recursion, &lifo_hooks);
   check(recursive(5) == 120 && lifo.ok && lifo.depth == 0 &&
             lifo.verified >= 1 && lifo.max_depth == lifo.verified,
         "recursive result and LIFO per-invocation tokens");
   shunt_disable(recursion);
 
   auto *sum = find("sum10");
-  shunt_enable(sum, hooks_a);
+  shunt_enable(sum, &hooks_a);
   check(sum10(1, 2, 3, 4, 5, 6, 7, 8, 9, 10) == 55, "stack argument forwarding");
   shunt_disable(sum);
 
   auto *fp = find("floating");
-  shunt_enable(fp, hooks_a);
+  shunt_enable(fp, &hooks_a);
   check(floating(1.25, 2.5) == 3.75, "floating-point forwarding");
   shunt_disable(fp);
 
@@ -180,14 +181,14 @@ int main(int argc, char **argv) {
   for (std::uint64_t i = 0; i < 16; ++i)
     big.w[i] = i + 1;
   if (const auto *big_fn = shunt_find("sum_struct128")) {
-    shunt_enable(big_fn, hooks_a);
+    shunt_enable(big_fn, &hooks_a);
     check(sum_struct128(big) == 41, "struct128 hooked forwarding");
     shunt_disable(big_fn);
   }
   check(sum_struct128(big) == 41, "struct128 unhooked call");
 
   disable_current = find("disable_self");
-  shunt_enable(disable_current, hooks_a);
+  shunt_enable(disable_current, &hooks_a);
   auto before = counter_a.acquires.load();
   check(disable_self(7) == 8, "disable inside active invocation");
   check(counter_a.acquires == before + 1 && counter_a.releases == counter_a.acquires,
@@ -197,7 +198,7 @@ int main(int argc, char **argv) {
 
   std::thread toggler([&] {
     for (unsigned i = 0; i < 100000; ++i) {
-      shunt_enable(function, (i & 1) ? hooks_a : hooks_b);
+      shunt_enable(function, (i & 1) ? &hooks_a : &hooks_b);
       if ((i & 3) == 0)
         shunt_disable(function);
     }

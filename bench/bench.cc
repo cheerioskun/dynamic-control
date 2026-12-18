@@ -47,7 +47,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   if (std::strcmp(mode, "hooked") == 0)
-    shunt_enable(function, kEmptyHooks);
+    shunt_enable(function, &kEmptyHooks);
   else
     shunt_disable(function);
 
