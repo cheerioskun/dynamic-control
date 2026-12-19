@@ -112,3 +112,9 @@ extern "C" void shunt_disable(const ShuntFn *function) noexcept {
   // caller racing into guard still observes a consistent hook pair.
   __atomic_store_n(function->enabled, uint8_t{0}, __ATOMIC_RELEASE);
 }
+
+extern "C" bool shunt_is_enabled(const ShuntFn *function) noexcept {
+  if (!function || !function->enabled)
+    return false;
+  return __atomic_load_n(function->enabled, __ATOMIC_ACQUIRE) != 0;
+}

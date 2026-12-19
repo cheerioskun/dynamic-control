@@ -107,8 +107,8 @@ def main():
             exe = output / f"smoke-{label}"
             run([args.cxx, *target_flags, *lto_flags, *link_flags,
                  "-std=c++17", "-O2", "-pthread", "-Iruntime",
-                 ROOT / "runtime/shunt.cc", ROOT / "tests/smoke.cc",
-                 *objects, "-o", exe])
+                 ROOT / "runtime/shunt.cc", ROOT / "runtime/bootstrap.cc",
+                 ROOT / "tests/smoke.cc", *objects, "-ldl", "-o", exe])
             run([exe] + ([] if enabled else ["--expect-unprepared"]))
 
     # Verify default threshold (10) at O2 without overriding SHUNT_MIN_INSTS.
@@ -123,8 +123,8 @@ def main():
     default_exe = output / "smoke-O2-default"
     run([args.cxx, *target_flags, *lto_flags, *link_flags,
          "-std=c++17", "-O2", "-pthread", "-Iruntime",
-         ROOT / "runtime/shunt.cc", ROOT / "tests/smoke.cc",
-         *default_objects, "-o", default_exe])
+         ROOT / "runtime/shunt.cc", ROOT / "runtime/bootstrap.cc",
+         ROOT / "tests/smoke.cc", *default_objects, "-ldl", "-o", default_exe])
     run([default_exe, "--expect-default-threshold"])
 
     for suffix, flags in (("ll", ["-S", "-emit-llvm"]), ("s", ["-S"])):
@@ -183,8 +183,9 @@ def main():
     for label, pair in (("ab", (obj_a, obj_b)), ("ba", (obj_b, obj_a))):
         cexe = output / f"comdat-{label}"
         run([args.cxx, *target_flags, *lto_flags, *link_flags, "-std=c++17", "-O2", "-pthread",
-             "-Iruntime", f"-I{output}", ROOT / "runtime/shunt.cc", comdat_main,
-             pair[0], pair[1], "-o", cexe])
+             "-Iruntime", f"-I{output}", ROOT / "runtime/shunt.cc",
+             ROOT / "runtime/bootstrap.cc", comdat_main,
+             pair[0], pair[1], "-ldl", "-o", cexe])
         run([cexe])
 
     # Verify computed-goto (blockaddress) functions are skipped safely and
@@ -235,7 +236,8 @@ def main():
          "-Iruntime", "-c", safety_cc, "-o", safety_obj], env=min_insts_env)
     run([args.cxx, *target_flags, *lto_flags, *link_flags, "-std=c++17", "-O2",
          "-fno-omit-frame-pointer", "-pthread", "-Iruntime",
-         ROOT / "runtime/shunt.cc", safety_obj, "-o", safety_exe])
+         ROOT / "runtime/shunt.cc", ROOT / "runtime/bootstrap.cc",
+         safety_obj, "-ldl", "-o", safety_exe])
     run([safety_exe])
 
     # Verify C++ exception handling (invoke + cleanup landingpad):
@@ -372,7 +374,7 @@ def main():
              *enable_all_flags, "-c", eh_targets, "-o", eh_obj], env=min_insts_env)
         run([args.cxx, *target_flags, *lto_flags, *link_flags, "-std=c++17",
              "-O2", "-pthread", "-Iruntime", ROOT / "runtime/shunt.cc",
-             eh_main, eh_obj, "-o", eh_exe])
+             ROOT / "runtime/bootstrap.cc", eh_main, eh_obj, "-ldl", "-o", eh_exe])
         run([eh_exe])
 
     # On Linux LTO with lld, verify PostLink plugin loading (-Wl,--load-pass-plugin):
@@ -380,8 +382,11 @@ def main():
     # functions are registered and hookable at runtime (runtime stays non-LTO).
     if args.lto and platform.system() == "Linux":
         rt_obj = output / "shunt-nolto.o"
+        bs_obj = output / "bootstrap-nolto.o"
         run([args.clang, *target_flags, "-std=c++17", "-O2", "-Iruntime",
              "-c", ROOT / "runtime/shunt.cc", "-o", rt_obj])
+        run([args.clang, *target_flags, "-std=c++17", "-O2", "-Iruntime",
+             "-c", ROOT / "runtime/bootstrap.cc", "-o", bs_obj])
         pl_helper = output / "postlink_helper.cc"
         pl_helper.write_text(
             "#include <cstdint>\n"
@@ -422,7 +427,7 @@ def main():
         post_exe = output / f"postlink-{args.lto}"
         run([args.cxx, *target_flags, *lto_flags, *link_flags,
              f"-Wl,--load-pass-plugin={plugin}",
-             "-pthread", rt_obj, pl_m_obj, pl_h_obj, "-o", post_exe],
+             "-pthread", rt_obj, bs_obj, pl_m_obj, pl_h_obj, "-ldl", "-o", post_exe],
             env=min_insts_env)
         run([post_exe])
 
@@ -565,8 +570,190 @@ def main():
          *enable_all_flags, "-c", lat_targets, "-o", lat_obj], env=min_insts_env)
     run([args.cxx, *target_flags, *lto_flags, *link_flags, "-std=c++17", "-O2",
          "-pthread", "-Iruntime", ROOT / "runtime/shunt.cc",
-         lat_main, lat_obj, "-o", lat_exe])
+         ROOT / "runtime/bootstrap.cc", lat_main, lat_obj, "-ldl", "-o", lat_exe])
     run([lat_exe])
+
+    # Verify large main() (>= 10 insts) gets __shunt_bootstrap() BEFORE the
+    # atomic enable flag load so a plugin loaded during bootstrap can hook main.
+    if opt and filecheck:
+        large_main_ll = output / "large_main.ll"
+        large_main_ll.write_text(
+            'target datalayout = "e-m:e-p:64:64-i64:64-n8:16:32:64-S128"\n'
+            'define i32 @main(i32 %argc, ptr %argv) nounwind {\n'
+            '; CHECK-LABEL: define i32 @main(\n'
+            '; CHECK: call void @__shunt_bootstrap()\n'
+            '; CHECK: load atomic i8, ptr @main.shunt_enabled monotonic, align 1\n'
+            '; CHECK: musttail call i32 @main.shunt_body(\n'
+            '; CHECK: musttail call i32 @main.shunt_guard(\n'
+            '  %a0 = add i32 %argc, 1\n'
+            '  %a1 = add i32 %a0, 2\n'
+            '  %a2 = add i32 %a1, 3\n'
+            '  %a3 = add i32 %a2, 4\n'
+            '  %a4 = add i32 %a3, 5\n'
+            '  %a5 = add i32 %a4, 6\n'
+            '  %a6 = add i32 %a5, 7\n'
+            '  %a7 = add i32 %a6, 8\n'
+            '  %a8 = add i32 %a7, 9\n'
+            '  %a9 = add i32 %a8, 10\n'
+            '  ret i32 %a9\n'
+            '}\n'
+        )
+        run_pipe([opt, f"-load-pass-plugin={plugin}",
+                  "-passes=shunt-plugin,shunt-plugin", "-verify-each", "-S",
+                  large_main_ll], [filecheck, large_main_ll])
+
+    # End-to-end shared-object plugin ABI suite (standalone C plugins with no
+    # -lshunt and no -rdynamic).
+    clang_c = find_tool(tools, "clang") or args.clang
+    latency_plugin_c = output / "latency_plugin.c"
+    latency_plugin_c.write_text(
+        '#include "shunt_plugin.h"\n'
+        '#include <stdio.h>\n'
+        '#include <stdlib.h>\n'
+        'typedef struct FnState {\n'
+        '  const char *name;\n'
+        '  unsigned long long count;\n'
+        '  ShuntHooks hooks;\n'
+        '} FnState;\n'
+        'static uintptr_t on_enter(void *ctx) {\n'
+        '  (void)ctx;\n'
+        '  return 1u;\n'
+        '}\n'
+        'static void on_leave(void *ctx, uintptr_t token) {\n'
+        '  FnState *st = (FnState *)ctx;\n'
+        '  __atomic_fetch_add(&st->count, (unsigned long long)token, __ATOMIC_RELAXED);\n'
+        '}\n'
+        'static void on_exit(void *ctx) {\n'
+        '  FnState *st = (FnState *)ctx;\n'
+        '  printf("PLUGIN_REPORT %s %llu\\n", st->name,\n'
+        '         __atomic_load_n(&st->count, __ATOMIC_RELAXED));\n'
+        '  fflush(stdout);\n'
+        '}\n'
+        'int shunt_plugin_init(const ShuntApi *shunt, int argc, const char **argv) {\n'
+        '  if (!shunt || shunt->abi_version != SHUNT_PLUGIN_ABI_V1 ||\n'
+        '      shunt->struct_size < sizeof(ShuntApi)) {\n'
+        '    return 1;\n'
+        '  }\n'
+        '  for (int i = 1; i < argc; ++i) {\n'
+        '    const ShuntFn *fn = shunt->find(argv[i]);\n'
+        '    if (!fn) {\n'
+        '      fprintf(stderr, "plugin: function not found: %s\\n", argv[i]);\n'
+        '      return 3;\n'
+        '    }\n'
+        '    if (shunt->is_enabled(fn)) {\n'
+        '      fprintf(stderr, "plugin: conflict on %s\\n", argv[i]);\n'
+        '      return 2;\n'
+        '    }\n'
+        '    FnState *st = (FnState *)calloc(1, sizeof(FnState));\n'
+        '    if (!st) return 4;\n'
+        '    st->name = fn->name;\n'
+        '    st->hooks.enter = on_enter;\n'
+        '    st->hooks.leave = on_leave;\n'
+        '    st->hooks.ctx = st;\n'
+        '    shunt->enable(fn, &st->hooks);\n'
+        '    shunt->on_exit(on_exit, st);\n'
+        '  }\n'
+        '  return 0;\n'
+        '}\n'
+    )
+    fail_plugin_c = output / "fail_plugin.c"
+    fail_plugin_c.write_text(
+        '#include "shunt_plugin.h"\n'
+        'int shunt_plugin_init(const ShuntApi *shunt, int argc, const char **argv) {\n'
+        '  (void)shunt; (void)argc; (void)argv;\n'
+        '  return 7;\n'
+        '}\n'
+    )
+    latency_plugin_so = output / "latency_plugin.so"
+    fail_plugin_so = output / "fail_plugin.so"
+    run([clang_c, *target_flags, "-O2", "-shared", "-fPIC", "-Iruntime",
+         latency_plugin_c, "-o", latency_plugin_so])
+    run([clang_c, *target_flags, "-O2", "-shared", "-fPIC", "-Iruntime",
+         fail_plugin_c, "-o", fail_plugin_so])
+
+    plugin_app_cc = output / "plugin_app.cc"
+    plugin_app_cc.write_text(
+        '#include <cstdint>\n'
+        '#include <cstdio>\n'
+        '#include <cstdlib>\n'
+        'extern "C" __attribute__((noinline)) uint64_t app_work(uint64_t x) noexcept {\n'
+        '  volatile uint64_t v = x;\n'
+        '  v = v * 3 + 7;\n'
+        '  v ^= v >> 2;\n'
+        '  v = v * 5 + 11;\n'
+        '  return v;\n'
+        '}\n'
+        'int main() {\n'
+        '  if (std::getenv("SHUNT_PLUGINS") != nullptr) {\n'
+        '    std::fprintf(stderr, "SHUNT_PLUGINS was not unset!\\n");\n'
+        '    return 99;\n'
+        '  }\n'
+        '  volatile uint64_t acc = 0;\n'
+        '  for (uint64_t i = 0; i < 5; ++i) {\n'
+        '    acc += app_work(i);\n'
+        '  }\n'
+        '  acc ^= (acc >> 3) + 17;\n'
+        '  acc = acc * 13 + 29;\n'
+        '  return acc == 0 ? 1 : 0;\n'
+        '}\n'
+    )
+    plugin_app_obj = output / "plugin_app.o"
+    plugin_app_exe = output / "plugin_app"
+    run([args.clang, *target_flags, *lto_flags, "-std=c++17", "-O2",
+         "-fno-exceptions", *enable_all_flags, "-c", plugin_app_cc,
+         "-o", plugin_app_obj], env=default_env)
+    run([args.cxx, *target_flags, *lto_flags, *link_flags, "-std=c++17",
+         "-O2", "-pthread", "-Iruntime", ROOT / "runtime/shunt.cc",
+         ROOT / "runtime/bootstrap.cc", plugin_app_obj, "-ldl",
+         "-o", plugin_app_exe])
+
+    def run_plugin_case(exe, spec):
+        env = {**os.environ, "SHUNT_PLUGINS": spec}
+        return subprocess.run([str(exe)], cwd=ROOT, env=env,
+                              capture_output=True, text=True)
+
+    # 1) Shorthand hooking both app_work and main itself.
+    p_so = str(latency_plugin_so)
+    r = run_plugin_case(plugin_app_exe, f"{p_so} app_work main")
+    assert r.returncode == 0, f"shorthand failed: rc={r.returncode} stderr={r.stderr}"
+    assert "PLUGIN_REPORT app_work 5" in r.stdout, f"missing app_work report: {r.stdout!r}"
+    assert "PLUGIN_REPORT main 1" in r.stdout, f"missing main report: {r.stdout!r}"
+
+    # 2) Length-prefixed v1: format with TWO plugins.
+    def encode_v1(entries):
+        parts = []
+        for entry in entries:
+            encoded_args = "".join(f"{len(a)}:{a}" for a in entry)
+            parts.append(f"{len(entry)}:{encoded_args}")
+        return "v1:" + ";".join(parts)
+
+    r = run_plugin_case(plugin_app_exe,
+                        encode_v1([[p_so, "app_work"], [p_so, "main"]]))
+    assert r.returncode == 0, f"v1 failed: rc={r.returncode} stderr={r.stderr}"
+    assert "PLUGIN_REPORT app_work 5" in r.stdout, f"missing app_work report: {r.stdout!r}"
+    assert "PLUGIN_REPORT main 1" in r.stdout, f"missing main report: {r.stdout!r}"
+
+    # 3) Conflict detection: loading latency_plugin.so twice on app_work -> exit 2.
+    r = run_plugin_case(plugin_app_exe,
+                        encode_v1([[p_so, "app_work"], [p_so, "app_work"]]))
+    assert r.returncode == 2, f"expected conflict exit 2, got {r.returncode}: {r.stderr}"
+
+    # 4) Init failure: fail_plugin.so returns 7.
+    r = run_plugin_case(plugin_app_exe, str(fail_plugin_so))
+    assert r.returncode == 7, f"expected fail exit 7, got {r.returncode}: {r.stderr}"
+
+    # 5) Unprepared main warning on stderr.
+    unprep_cc = output / "unprepared_main.cc"
+    unprep_cc.write_text("int main() { return 0; }\n")
+    unprep_exe = output / "unprepared_main"
+    run([args.cxx, *target_flags, *lto_flags, *link_flags, "-std=c++17",
+         "-O2", "-pthread", "-Iruntime", ROOT / "runtime/shunt.cc",
+         ROOT / "runtime/bootstrap.cc", unprep_cc, "-ldl", "-o", unprep_exe])
+    r = run_plugin_case(unprep_exe, f"{p_so} app_work")
+    assert r.returncode == 0, f"unprepared main failed: {r.returncode}"
+    assert "SHUNT_PLUGINS was set, but main() was not prepared" in r.stderr, (
+        f"missing unprepared warning: {r.stderr!r}"
+    )
 
     print("plugin: generalized checks passed")
 

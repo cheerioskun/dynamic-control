@@ -120,7 +120,9 @@ shunt/
 │   └── ShuntPlugin.cpp   # Out-of-tree LLVM New Pass Manager plugin
 ├── runtime/
 │   ├── shunt.h          # Public C/C++ descriptor & toggle API
-│   └── shunt.cc         # Registry, lookup, lock-free hook updates
+│   ├── shunt.cc         # Registry, lookup, lock-free hook updates
+│   ├── shunt_plugin.h   # Shared-object plugin ABI v1 header
+│   └── bootstrap.cc     # main() bootstrap, SHUNT_PLUGINS loader & exit hooks
 ├── tests/                         # Runtime unit tests + FileCheck / LTO plugin tests
 ├── acc/                           # Standalone adaptive concurrency controller & FIFO semaphore
 ├── examples/

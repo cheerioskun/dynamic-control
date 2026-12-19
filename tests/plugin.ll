@@ -92,6 +92,15 @@ define i64 @work(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
 ; CHECK-LABEL: define internal i64 @work.shunt_body(
 ; CHECK: ret i64
 
+define i32 @main() nounwind {
+; CHECK-LABEL: define i32 @main()
+; CHECK-NOT: main.shunt_enabled
+; CHECK: call void @__shunt_bootstrap()
+; CHECK-NOT: __shunt_bootstrap
+; CHECK: ret i32 0
+  ret i32 0
+}
+
 define i64 @may_throw(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
                       i64 %f, i64 %g, i64 %h, i64 %i) uwtable {
 ; CHECK-LABEL: define i64 @may_throw(

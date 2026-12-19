@@ -317,10 +317,17 @@ bool hasBlockAddressUser(const Function &F) {
   return false;
 }
 
+bool isMainFunction(const Function &F) {
+  return !F.isDeclarationForLinker() && F.getName() == "main" &&
+         F.hasExternalLinkage();
+}
+
 bool isRuntimeSymbol(StringRef Name) {
   return Name.starts_with("__shunt_") || Name == "shunt_find" ||
          Name == "shunt_find_by_addr" || Name == "shunt_for_each" ||
-         Name == "shunt_enable" || Name == "shunt_disable";
+         Name == "shunt_enable" || Name == "shunt_disable" ||
+         Name == "shunt_is_enabled" || Name == "shunt_on_exit" ||
+         Name == "shunt_bootstrap";
 }
 
 class ShuntPass : public PassInfoMixin<ShuntPass> {
@@ -333,8 +340,11 @@ public:
 
     const unsigned MinInsts = getMinInsts();
     Constant *ModulePers = findModulePersonality(M);
+    Function *MainFn = nullptr;
     SetVector<std::pair<Function *, Constant *>> Selected;
     for (Function &F : M) {
+      if (isMainFunction(F) && !F.hasFnAttribute("shunt.bootstrapped"))
+        MainFn = &F;
       if (F.isDeclarationForLinker() || F.isIntrinsic() || F.isVarArg() ||
           F.hasFnAttribute("shunt.prepared") ||
           F.hasFnAttribute(Attribute::Naked) || hasUnsupportedParamAttr(F) ||
@@ -350,51 +360,75 @@ public:
       }
       Selected.insert({&F, GuardPers});
     }
-    if (Selected.empty())
+    if (Selected.empty() && !MainFn)
       return PreservedAnalyses::all();
 
     LLVMContext &C = M.getContext();
-    Type *Ptr = PointerType::getUnqual(C);
-    Type *Size = M.getDataLayout().getIntPtrType(C);
-    Type *I64 = Type::getInt64Ty(C);
-    // runtime/shunt.h: {name, entry, body, guard, enabled, hooks, flags}.
-    auto *Record = StructType::get(C, {Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, I64});
-    auto *TableTy = ArrayType::get(Record, Selected.size());
-    auto *Table = new GlobalVariable(M, TableTy, true,
-                                     GlobalValue::InternalLinkage,
-                                     PoisonValue::get(TableTy), "__shunt_functions");
-    auto *EnterTy = FunctionType::get(Ptr, {Ptr, Ptr}, false);
-    auto *ExitTy = FunctionType::get(Type::getVoidTy(C), {Ptr, I64}, false);
-    auto *VoidPtrTy = FunctionType::get(Type::getVoidTy(C), {Ptr}, false);
-    FunctionCallee Enter = M.getOrInsertFunction("__shunt_fn_enter", EnterTy);
-    FunctionCallee Exit = M.getOrInsertFunction("__shunt_fn_leave", ExitTy);
-    if (auto *ExitFn = dyn_cast<Function>(Exit.getCallee()))
-      ExitFn->addFnAttr(Attribute::NoUnwind);
+    if (!Selected.empty()) {
+      Type *Ptr = PointerType::getUnqual(C);
+      Type *Size = M.getDataLayout().getIntPtrType(C);
+      Type *I64 = Type::getInt64Ty(C);
+      // runtime/shunt.h: {name, entry, body, guard, enabled, hooks, flags}.
+      auto *Record = StructType::get(C, {Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, I64});
+      auto *TableTy = ArrayType::get(Record, Selected.size());
+      auto *Table = new GlobalVariable(M, TableTy, true,
+                                       GlobalValue::InternalLinkage,
+                                       PoisonValue::get(TableTy),
+                                       "__shunt_functions");
+      auto *EnterTy = FunctionType::get(Ptr, {Ptr, Ptr}, false);
+      auto *ExitTy = FunctionType::get(Type::getVoidTy(C), {Ptr, I64}, false);
+      auto *VoidPtrTy = FunctionType::get(Type::getVoidTy(C), {Ptr}, false);
+      FunctionCallee Enter = M.getOrInsertFunction("__shunt_fn_enter", EnterTy);
+      FunctionCallee Exit = M.getOrInsertFunction("__shunt_fn_leave", ExitTy);
+      if (auto *ExitFn = dyn_cast<Function>(Exit.getCallee()))
+        ExitFn->addFnAttr(Attribute::NoUnwind);
 
-    SmallVector<Constant *> Records;
-    for (auto [F, GuardPers] : Selected) {
-      Records.push_back(prepareFunction(*F, Record, Enter, Exit, GuardPers));
-      F->addFnAttr("shunt.prepared");
+      SmallVector<Constant *> Records;
+      for (auto [F, GuardPers] : Selected) {
+        Records.push_back(prepareFunction(*F, Record, Enter, Exit, GuardPers));
+        F->addFnAttr("shunt.prepared");
+      }
+      Table->setInitializer(ConstantArray::get(TableTy, Records));
+
+      // runtime/shunt.h: {const ShuntFn*, size_t, ShuntModule*}.
+      auto *ModuleTy = StructType::get(C, {Ptr, Size, Ptr});
+      auto *Node = new GlobalVariable(
+          M, ModuleTy, false, GlobalValue::InternalLinkage,
+          ConstantStruct::get(
+              ModuleTy, {Table, ConstantInt::get(Size, Records.size()),
+                         ConstantPointerNull::get(cast<PointerType>(Ptr))}),
+          "__shunt_module");
+      auto Register =
+          M.getOrInsertFunction("__shunt_register_module", VoidPtrTy);
+      auto *Init = Function::Create(FunctionType::get(Type::getVoidTy(C), false),
+                                    GlobalValue::InternalLinkage, "__shunt_init",
+                                    M);
+      Init->addFnAttr(Attribute::NoUnwind);
+      Init->addFnAttr("shunt.prepared");
+      IRBuilder<> B(BasicBlock::Create(C, "entry", Init));
+      B.CreateCall(Register, {Node});
+      B.CreateRetVoid();
+      appendToGlobalCtors(M, Init, 65535);
     }
-    Table->setInitializer(ConstantArray::get(TableTy, Records));
 
-    // runtime/shunt.h: {const ShuntFn*, size_t, ShuntModule*}.
-    auto *ModuleTy = StructType::get(C, {Ptr, Size, Ptr});
-    auto *Node = new GlobalVariable(
-        M, ModuleTy, false, GlobalValue::InternalLinkage,
-        ConstantStruct::get(
-            ModuleTy, {Table, ConstantInt::get(Size, Records.size()),
-                       ConstantPointerNull::get(cast<PointerType>(Ptr))}),
-        "__shunt_module");
-    auto Register = M.getOrInsertFunction("__shunt_register_module", VoidPtrTy);
-    auto *Init = Function::Create(FunctionType::get(Type::getVoidTy(C), false),
-                                  GlobalValue::InternalLinkage, "__shunt_init", M);
-    Init->addFnAttr(Attribute::NoUnwind);
-    Init->addFnAttr("shunt.prepared");
-    IRBuilder<> B(BasicBlock::Create(C, "entry", Init));
-    B.CreateCall(Register, {Node});
-    B.CreateRetVoid();
-    appendToGlobalCtors(M, Init, 65535);
+    if (MainFn) {
+      auto *VoidTy = FunctionType::get(Type::getVoidTy(C), false);
+      FunctionCallee Bootstrap =
+          M.getOrInsertFunction("__shunt_bootstrap", VoidTy);
+      if (auto *BootstrapFn = dyn_cast<Function>(Bootstrap.getCallee()))
+        BootstrapFn->addFnAttr(Attribute::NoUnwind);
+
+      BasicBlock &Entry = MainFn->getEntryBlock();
+      BasicBlock::iterator It = Entry.begin();
+      while (It != Entry.end() && isa<AllocaInst>(*It))
+        ++It;
+      IRBuilder<> B(&Entry, It);
+      B.CreateCall(Bootstrap);
+
+      MainFn->removeFnAttr(Attribute::Memory);
+      MainFn->removeFnAttr(Attribute::NoSync);
+      MainFn->addFnAttr("shunt.bootstrapped");
+    }
     return PreservedAnalyses::none();
   }
 };
