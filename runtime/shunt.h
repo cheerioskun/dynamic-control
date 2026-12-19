@@ -69,6 +69,7 @@ typedef struct ShuntModule {
 } ShuntModule;
 
 typedef bool (*ShuntVisitor)(const ShuntFn *function, void *ctx);
+typedef void (*ShuntExitFn)(void *ctx);
 
 // Compiler-called runtime entry points.
 // __shunt_fn_enter stores the per-invocation token returned by hooks.enter into
@@ -76,6 +77,7 @@ typedef bool (*ShuntVisitor)(const ShuntFn *function, void *ctx);
 // hooks.enter (e.g., load shedding on an exception-enabled target);
 // __shunt_fn_leave must not throw.
 void __shunt_register_module(ShuntModule *module) SHUNT_NOEXCEPT;
+void __shunt_bootstrap(void) SHUNT_NOEXCEPT;
 const ShuntHooks *__shunt_fn_enter(const ShuntHooks *const *hooks_slot,
                                    uintptr_t *token_out);
 void __shunt_fn_leave(const ShuntHooks *hooks, uintptr_t token) SHUNT_NOEXCEPT;
@@ -91,6 +93,11 @@ void shunt_for_each(ShuntVisitor visitor, void *ctx) SHUNT_NOEXCEPT;
 void shunt_enable(const ShuntFn *function,
                   const ShuntHooks *hooks) SHUNT_NOEXCEPT;
 void shunt_disable(const ShuntFn *function) SHUNT_NOEXCEPT;
+bool shunt_is_enabled(const ShuntFn *function) SHUNT_NOEXCEPT;
+
+// Plugin lifecycle API.
+void shunt_on_exit(ShuntExitFn cb, void *ctx) SHUNT_NOEXCEPT;
+void shunt_bootstrap(void) SHUNT_NOEXCEPT;
 
 #ifdef __cplusplus
 }

@@ -110,11 +110,16 @@ int main() {
   check(visited == 1);
 
   check(dispatch(41) == 42 && counter_a.acquires == 0 && counter_a.releases == 0);
+  check(!shunt_is_enabled(nullptr));
+  check(!shunt_is_enabled(function));
   shunt_enable(function, &hooks_a);
+  check(shunt_is_enabled(function));
   check(dispatch(41) == 42 && counter_a.acquires == 1 && counter_a.releases == 1);
   shunt_enable(function, &hooks_b);
+  check(shunt_is_enabled(function));
   check(dispatch(41) == 42 && counter_b.acquires == 1 && counter_b.releases == 1);
   shunt_disable(function);
+  check(!shunt_is_enabled(function));
   check(dispatch(41) == 42 && counter_b.acquires == 1 && counter_b.releases == 1);
 
   shunt_enable(function, &hooks_a);
@@ -202,6 +207,28 @@ int main() {
   std::printf("runtime: bulk %zu functions enable=%lld us disable=%lld us\n",
               kBulkCount, static_cast<long long>(enable_us),
               static_cast<long long>(disable_us));
+
+  // Bootstrap is safe and idempotent when SHUNT_PLUGINS is unset.
+  unsetenv("SHUNT_PLUGINS");
+  shunt_bootstrap();
+  shunt_bootstrap();
+
+  // Register exit callbacks and verify LIFO order on normal exit.
+  static int exit_log[3] = {0, 0, 0};
+  static int exit_n = 0;
+  static int ids[3] = {1, 2, 3};
+  auto record_exit = [](void *ctx) noexcept {
+    int id = *static_cast<int *>(ctx);
+    exit_log[exit_n++] = id;
+    if (exit_n == 3) {
+      if (exit_log[0] != 3 || exit_log[1] != 2 || exit_log[2] != 1)
+        std::abort();
+    }
+  };
+  shunt_on_exit(nullptr, nullptr);
+  shunt_on_exit(record_exit, &ids[0]);
+  shunt_on_exit(record_exit, &ids[1]);
+  shunt_on_exit(record_exit, &ids[2]);
 
   std::puts("runtime: lookup, discovery, per-function hooks, tokens, concurrent swapping, bulk passed");
 }
