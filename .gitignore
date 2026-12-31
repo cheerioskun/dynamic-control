@@ -1,4 +1,7 @@
 /build/
+/third_party/llvm/
 .DS_Store
 __pycache__/
 *.pyc
+/presentations/
+/chart.html

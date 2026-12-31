@@ -152,7 +152,7 @@ Constant *prepareFunction(Function &F, StructType *Record,
   // Recursive references must continue to call the original dispatcher.
   Map[&F] = &F;
   Function *Body = CloneFunction(&F, Map);
-  Body->setName(F.getName() + ".shunt_body");
+  Body->setName(F.getName() + ".body");
   applyHelperLinkage(*Body, M, IsWeak, IsELF);
 #if LLVM_VERSION_MAJOR >= 22
   // A cloned definition needs its own LTO identity after renaming.
@@ -181,10 +181,10 @@ Constant *prepareFunction(Function &F, StructType *Record,
   F.setAttributes(WrapperAttrs);
 
   // Guard stays at the tail of the module (and in .text.unlikely on ELF) so
-  // cold wrapper code never interleaves with hot [F, F.shunt_body] pairs.
+  // cold wrapper code never interleaves with hot [F, F.body] pairs.
   Function *Guard = Function::Create(F.getFunctionType(),
                                      GlobalValue::InternalLinkage,
-                                     F.getName() + ".shunt_guard", M);
+                                     F.getName() + ".guard", M);
   applyHelperLinkage(*Guard, M, IsWeak, IsELF);
   if (IsELF)
     Guard->setSection(".text.unlikely");
@@ -199,7 +199,7 @@ Constant *prepareFunction(Function &F, StructType *Record,
   auto *EnabledSlot = new GlobalVariable(M, I8, false,
                                          GlobalValue::InternalLinkage,
                                          ConstantInt::get(I8, 0),
-                                         F.getName() + ".shunt_enabled");
+                                         F.getName() + ".enabled");
   applyHelperLinkage(*EnabledSlot, M, IsWeak, IsELF);
   if (IsELF)
     EnabledSlot->setSection(".bss.shunt_enabled");
@@ -208,7 +208,7 @@ Constant *prepareFunction(Function &F, StructType *Record,
   auto *HooksSlot = new GlobalVariable(
       M, Ptr, false, GlobalValue::InternalLinkage,
       ConstantPointerNull::get(cast<PointerType>(Ptr)),
-      F.getName() + ".shunt_hooks");
+      F.getName() + ".hooks");
   applyHelperLinkage(*HooksSlot, M, IsWeak, IsELF);
   HooksSlot->setAlignment(PtrAlign);
 

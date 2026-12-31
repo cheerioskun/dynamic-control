@@ -5,7 +5,8 @@ option(SHUNT_LTO "Build targets, harness, and runtime with full LTO (use SHUNT_C
 option(SHUNT_BUILD_XRAY "Build the optional LLVM XRay comparison benchmark when supported" ON)
 
 if(NOT SHUNT_CLANG)
-  find_program(SHUNT_CLANG NAMES clang++ PATHS "${PROJECT_SOURCE_DIR}/build/llvm/bin")
+  find_program(SHUNT_DEFAULT_CLANG NAMES clang++ PATHS "${PROJECT_SOURCE_DIR}/build/llvm/bin")
+  set(SHUNT_CLANG "${SHUNT_DEFAULT_CLANG}")
 endif()
 if(NOT EXISTS "${SHUNT_CLANG}")
   message(FATAL_ERROR "clang++ not found; install clang or set SHUNT_CLANG")
@@ -60,6 +61,8 @@ set_target_properties(shunt_bench PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
   INTERPROCEDURAL_OPTIMIZATION FALSE)
 target_link_libraries(shunt_bench PRIVATE shunt benchmark::benchmark)
+target_compile_options(shunt_bench PRIVATE -O2)
+target_compile_definitions(shunt_bench PRIVATE NDEBUG)
 if(SHUNT_LTO)
   target_compile_options(shunt PRIVATE -flto=full)
   target_compile_options(shunt_bench PRIVATE -flto=full)
@@ -96,7 +99,7 @@ if(SHUNT_BUILD_XRAY AND NOT APPLE)
       DEPENDS xray_targets.cc "${SHUNT_CLANG}"
       VERBATIM)
     add_custom_command(OUTPUT "${xray_bench_bin}"
-      COMMAND "${SHUNT_CLANG}" -std=c++17 -O2 -pthread -fxray-instrument
+      COMMAND "${SHUNT_CLANG}" -std=c++17 -O2 -DNDEBUG -pthread -fxray-instrument
               "-I$<TARGET_PROPERTY:benchmark::benchmark,INTERFACE_INCLUDE_DIRECTORIES>"
               "${CMAKE_CURRENT_SOURCE_DIR}/xray_bench.cc" "${xray_target_obj}"
               "$<TARGET_FILE:benchmark::benchmark>" -o "${xray_bench_bin}"

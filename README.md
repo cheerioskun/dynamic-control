@@ -1,133 +1,147 @@
-# shunt
+# Shunt
 
-An out-of-tree LLVM pass plugin (`-fpass-plugin`) and small C/C++ runtime for
-toggling per-function entry/exit hooks at runtime. Dispatch uses a 1-byte
-atomic `.bss` flag, a direct weighted branch, and `musttail` calls — no LLVM
-fork, no source annotations, no frame-lowering changes, and no W^X code
-patching.
+Shunt is an LLVM compiler plugin that lets you attach entry and exit hooks to
+individual C and C++ functions at runtime.
 
-## Features
+Compile your application once with stock Clang and Shunt, without changing a
+line of source code. Decide which functions to instrument while your program
+is running. Switch hooks on and off without rewriting executable code or
+pausing other threads.
 
-- **Fast, zero-syscall toggling (~20 ns idle, ~115–135 ns under load):**
-  Enabling or disabling a function is a userspace atomic store to a 1-byte
-  `.bss` flag — no `mprotect`, no W^X code patching, and no stop-the-world
-  pauses.
-- **Arbitrary per-function hooks:** Attach independent `(enter, leave, ctx)`
-  callbacks per function at runtime instead of multiplexing through a single
-  global handler.
-- **Strict entry/exit pairing guarantees:** Each guarded call snapshots its hook
-  pair once on entry and runs the matching exit hook even if disabled or swapped
-  mid-call — zero tearing for stateful control like semaphores and adaptive
-  concurrency limiters.
-- **Drop-in LLVM plugin:** Runs on stock Clang/LLVM via `-fpass-plugin` with
-  zero source edits; supports Full LTO, ThinLTO, C++ COMDAT/`linkonce_odr`
-  deduplication, and CFI/PAC.
+Shunt is designed to be cheap to leave off.
 
 ## How it works
 
-![shunt v2 architecture](assets/architecture.svg)
+At compile time, Shunt transforms each eligible function into three — the
+original, a guard, and a dispatcher.
 
-At the end of per-file optimization (`OptimizerLastEP`, or at LTO PostLink via
-`-Wl,--load-pass-plugin=...` with `lld`), the pass instruments every eligible
-definition with at least `SHUNT_MIN_INSTS` IR instructions (default **10**):
+![With hooks off, foo jumps directly to foo.body. With hooks on, foo.guard calls enter, runs the same body, then passes the token from enter to leave.](assets/architecture.svg)
 
-- `foo` loads its 1-byte `.bss` flag (`foo.shunt_enabled`) with relaxed ordering
-  and `musttail`-branches directly to adjacent `foo.shunt_body` (disabled fast
-  path) or cold `.text.unlikely` `foo.shunt_guard` (hooked path).
-- `foo.shunt_guard` calls `__shunt_fn_enter(&foo.shunt_hooks)` (acquire fence + snapshot
-  of `foo.shunt_hooks` + `enter(ctx)`), invokes `foo.shunt_body`, and passes the
-  same snapshot to `__shunt_fn_leave(h, token)` to run `leave(ctx, token)`.
-- Each module registers a static `{name, entry, body, guard, enabled, hooks, flags}`
-  table via a module constructor. Potentially-throwing C++ functions use
-  `invoke` + cleanup `landingpad` inside `shunt_guard` (preserving 0-tear pairing
-  when the body throws, and skipping body/`__shunt_fn_leave` when `enter` throws);
-  `nounwind` functions keep plain calls with zero unwind overhead. Current
-  assumptions: fixed-arity, 64-bit pointers, landingpad-based EH (non-MSVC),
-  no `byval`/`inalloca`/`preallocated` params, no computed-goto (`blockaddress`)
-  tables, and modules remaining loaded.
+**With hooks off**, `foo` checks a one-byte atomic flag and jumps directly to
+`foo.body`.
 
-## Discover and toggle functions
+**With hooks on**, `foo` jumps to `foo.guard`, which wraps the original
+function with `enter()` and `leave()`.
 
-Compile targets with `-fpass-plugin=build/plugin/ShuntPlugin.so`
-(override the threshold with `SHUNT_MIN_INSTS=N`; for ThinLTO/FullLTO with `lld`,
-load at link time via `-Wl,--load-pass-plugin=...` to preserve cross-TU
-inlining):
+Each call carries its own state. The guard saves the token returned by
+`enter()` on the stack and passes it to `leave()`. The token can hold a
+timestamp, a request ID, or a pointer to arbitrary application state.
 
-```cpp
-#include "shunt.h"
+This works naturally with recursion, fibers, and user-level threads, even
+across OS threads.
 
-uintptr_t my_enter(void *ctx) noexcept { /* e.g., sem->Wait(); return start_ns; */ return 0; }
-void my_leave(void *ctx, uintptr_t token) noexcept { /* e.g., sem->Post(); */ }
+Once `enter()` returns, its matching `leave()` will run even if hooks are
+disabled mid-call or the original function throws an exception.
 
-if (const ShuntFn *fn = shunt_find("target")) {
-    static const ShuntHooks hooks{my_enter, my_leave, &my_sem};
-    if (shunt_attach(fn, &hooks)) {
-        shunt_enable(fn);
-        shunt_disable(fn);
-        shunt_detach(fn);
-    }
+## Runtime API
+
+Before `main()`, each module registers its prepared functions with the Shunt
+runtime. You can discover them by name (`shunt_find`), address
+(`shunt_find_by_addr`), or enumeration (`shunt_for_each`).
+
+Shunt provides two ways to carry state.
+
+- **Context (`void *ctx`)** — a user-supplied pointer shared across calls,
+  passed to both hooks.
+- **Token (`uintptr_t`)** — a machine word returned by `enter()` and passed
+  to the corresponding `leave()`.
+
+In this example, the application provides `now_ns()`, `Histogram`, and
+`histogram_record()`.
+
+```c
+static uintptr_t enter(void *ctx) {
+    return now_ns();
+}
+
+static void leave(void *ctx, uintptr_t start) {
+    Histogram *hist = ctx;
+    histogram_record(hist, now_ns() - start);
 }
 ```
 
-## Benchmarks
+The same hooks can be reused across functions, each with its own histogram.
 
-![Intel Xeon Broadwell xl170 benchmark: shunt v2 vs LLVM XRay](assets/bench-broadwell.svg)
+```c
+static Histogram foo_hist, bar_hist;
 
-Bare-metal CloudLab `xl170` (Intel Xeon E5-2640 v4, 32 KiB L1i / 256 KiB L2,
-`clang++ 18`, `-O2`, empty hooks, 7 randomized blocks):
-
-- **Targeted hooking vs. whole-program tracing:** `shunt` runs at
-  **8.3 vs 22.7 ns/call** when 1 function is enabled and stays below XRay up to
-  ~1K active functions (and tracks XRay within ~1.5 ns when disabled across all
-  8K functions). Above 1K simultaneously enabled functions, XRay's shared
-  trampoline overtakes per-function guards due to L1i/iTLB pressure.
-- **Toggle speed & pairing safety:** Warm 1-caller toggling takes **134 ns** vs
-  XRay's **6,303 ns** (~47× faster, zero syscalls) with **0 missing/orphan exit
-  tears** across 20k live toggles (vs 11k–35k tears for XRay).
-- **Binary size (`min-insts=1`, ARM64 Linux):** `.text` grows +23–26% across
-  Memcached, Redis, and Postgres (~88–93 B/fn). Full ARM64 (Grace, M5) and
-  x86-64 datasets live in [results/](results/README.md).
-
-## Build and test
-
-Prerequisites: stock Clang and LLVM development headers (`llvm-config` and
-`LLVMConfig.cmake`), CMake 3.20+, Ninja or Make, and Python 3.
-
-```sh
-make plugin test test-plugin test-acc
+static const ShuntHooks foo_hooks = { enter, leave, &foo_hist };
+static const ShuntHooks bar_hooks = { enter, leave, &bar_hist };
 ```
 
-Override `LLVM_DIR` or `CLANG` to target a specific LLVM install. To verify
-Full LTO or ThinLTO:
+**Attach** a pair of hooks to a prepared function. Each function can have
+one attachment at a time.
 
-```sh
-python3 tests/compiler.py --lto full
-python3 tests/compiler.py --lto thin
+```c
+const ShuntFn *fn = shunt_find("foo");
+
+if (!shunt_attach(fn, &foo_hooks))
+    return;
 ```
 
-Or run everything inside Ubuntu 24.04 Docker:
+**Enable and disable** the hooks as often as needed. *This is very cheap to do.*
 
-```sh
-docker build -t shunt .
-docker run --rm -it shunt
+```c
+foo();              // Unmeasured
+
+shunt_enable(fn);
+foo();              // Measured
+
+shunt_disable(fn);
+foo();              // Unmeasured
 ```
 
-## Repository layout
+**Detach** the hooks from a disabled function.
 
-```text
-shunt/
-├── assets/
-│   ├── architecture.svg           # v2 dispatch & toggle diagram
-│   └── bench-broadwell.svg        # Broadwell x86-64 scaling chart vs LLVM XRay
-├── plugin/
-│   └── ShuntPlugin.cpp   # Out-of-tree LLVM New Pass Manager plugin
-├── runtime/
-│   ├── shunt.h          # Public C/C++ descriptor & toggle API
-│   └── shunt.cc         # Registry, lookup, lock-free hook updates
-├── tests/                         # Runtime unit tests + FileCheck / LTO plugin tests
-├── acc/                           # Standalone adaptive concurrency controller & FIFO semaphore
-├── examples/
-│   └── closed_loop/               # End-to-end perf LLC-miss sampler + policy + acc demo
-├── bench/                         # Empty-hook and multi-caller toggle/matrix harnesses
-└── results/                       # Recorded Grace, Broadwell, M5, bloat & Shenango datasets
+```c
+shunt_detach(fn);
 ```
+
+The hooks and their context must remain valid until all in-flight calls have
+completed.
+
+## Shunt vs. LLVM XRay
+
+Both Shunt and [LLVM XRay](https://llvm.org/docs/XRay.html) support dynamically
+enabling and disabling instrumentation on individual functions.
+
+| | LLVM XRay | Shunt |
+|---|---|---|
+| Switching mechanism | Patch executable instructions | Flip a one-byte atomic flag |
+| Hook dispatch | Shared handler receiving function IDs | Independent hooks per function |
+| Per-call state | Managed by the hook author | Passed directly from entry to exit |
+| Entry/exit pairing during toggles | Can produce unmatched events | Preserved for in-flight calls |
+
+### Performance
+
+Measured on bare-metal Linux (Xeon E5-2640 v4 @ 2.40 GHz, LLVM 23.1.8) against
+Redis 7.2.5 (`P=16`, 50/50 GET/SET) with the same 2,552 functions prepared in
+both builds.
+
+![Redis throughput overhead and time to enable hooks under load: Shunt vs. LLVM XRay](assets/benchmarks.svg)
+
+With all 2,552 functions prepared and disabled, XRay's inline sleds are leaner
+in `.text` (+20.3% vs. +35.8%) and slightly cheaper under pipelined load (−4.9%
+vs. −5.1%; both stay within ±1% on unpipelined TCP). With latency histograms
+active on `setKey` and nested `lookupKey`, Shunt's lighter guard pulls ahead on
+throughput (−13.4% vs. −14.5%) and open-loop p99 (134.7 µs vs. 137.5 µs;
+vanilla 61.5 µs). Enabling hooks live is 38–79× faster (3.4 ns vs. 5.9 µs in
+isolation), with 0 unmatched events across ~3,500 live toggles vs. 129 for XRay.
+
+## Limitations
+
+- **Requires recompilation with Clang.** Shunt cannot instrument prebuilt
+  binaries, uninstrumented shared libraries, or functions inlined before the
+  pass runs.
+- **Code size.** Generating a dispatcher and guard per prepared function grows
+  `.text` noticeably.
+- **No arguments or return values.** Hooks see only `ctx` and the `token`, not
+  the target function's parameters or return value.
+- **Skipped functions.** Variadic functions, `naked` functions, functions with
+  `byval`/`inalloca` parameters or address-taken labels, and functions below
+  the instruction threshold (default 10 IR instructions) are not prepared.
+- **Single attachment and manual reclamation.** Each function holds one hook
+  pair at a time. Shunt does not track in-flight calls, so `ShuntHooks` and
+  `ctx` must outlive any call that entered before `shunt_disable()`.
+- **Non-local exits.** `longjmp` and abnormal process termination bypass
+  `leave()`. Currently targets 64-bit Linux and macOS.

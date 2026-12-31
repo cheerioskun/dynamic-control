@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" height="300" role="img" aria-labelledby="title desc">
+  <title id="title">Shunt vs. LLVM XRay on Redis 7.2.5</title>
+  <desc id="desc">Peak throughput overhead on pipelined 50/50 Redis (hooks off: -5.1% Shunt vs -4.9% XRay; hooks on for setKey and lookupKey: -13.4% Shunt vs -14.5% XRay) and time to enable hooks under load on a log scale (1 function: 0.26 vs 9.8 microseconds, 38x; 2 functions: 0.28 vs 22.2 microseconds, 79x).</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #e6edf3 }
+    .mono { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace }
+    .title { font-size: 16px; font-weight: 650 }
+    .row { font-size: 13.5px; font-weight: 600 }
+    .sub { font-size: 12px; fill: #8b949e }
+    .meta { font-size: 11.5px; fill: #8b949e }
+    .tag { font-size: 11px; fill: #8b949e }
+    .tick { font-size: 11.5px; fill: #8b949e; text-anchor: middle }
+    .val { font-size: 13px; font-weight: 600 }
+    .dval { font-size: 12px; font-weight: 600; text-anchor: middle }
+    .ratio { font-size: 12px; font-weight: 650; text-anchor: middle }
+    .leg { font-size: 12.5px; font-weight: 600 }
+    .shunt-txt { fill: #93caff }
+    .xray-txt { fill: #ffcd73 }
+    .shunt-bar { fill: #112b47; stroke: #58a6ff; stroke-width: 1.5 }
+    .xray-bar { fill: #352810; stroke: #dda039; stroke-width: 1.5 }
+    .shunt-dot { fill: #112b47; stroke: #58a6ff; stroke-width: 2.2 }
+    .xray-dot { fill: #352810; stroke: #dda039; stroke-width: 2.2 }
+    .grid { stroke: #21262d }
+    .ref { stroke: #6e7681; stroke-dasharray: 3 3 }
+  </style>
+
+  <!-- Outer card matching architecture.svg -->
+  <rect x=".5" y=".5" width="719" height="299" rx="14" fill="#0d1117" stroke="#30363d"/>
+
+  <!-- Top metadata and legend -->
+  <text x="28" y="29" class="mono meta">Redis 7.2.5 (P=16, 50/50) · Xeon E5-2640 v4 · LLVM 23.1.8</text>
+  <g transform="translate(524 25)">
+    <rect x="0" y="-6" width="12" height="12" rx="3" class="shunt-bar"/>
+    <text x="18" y="4" class="leg shunt-txt">Shunt</text>
+    <rect x="76" y="-6" width="12" height="12" rx="3" class="xray-bar"/>
+    <text x="94" y="4" class="leg xray-txt">LLVM XRay</text>
+  </g>
+  <line x1="28" x2="692" y1="44" y2="44" class="grid"/>
+  <line x1="352" x2="352" y1="60" y2="278" class="grid"/>
+
+  <!-- Chart 1: Throughput overhead -->
+  <g transform="translate(28 70)">
+    <text x="0" y="0" class="title">Throughput overhead</text>
+    <text x="0" y="18" class="sub">Peak cmd/s vs. vanilla · lower is better</text>
+
+    <line x1="0" x2="0" y1="36" y2="190" class="ref"/>
+    <line x1="64.4" x2="64.4" y1="36" y2="190" class="grid"/>
+    <line x1="128.9" x2="128.9" y1="36" y2="190" class="grid"/>
+    <line x1="193.3" x2="193.3" y1="36" y2="190" class="grid"/>
+    <text x="0" y="209" class="mono tick">0%</text>
+    <text x="64.4" y="209" class="mono tick">−5%</text>
+    <text x="128.9" y="209" class="mono tick">−10%</text>
+    <text x="193.3" y="209" class="mono tick">−15%</text>
+
+    <text x="0" y="50" class="row">Hooks off</text>
+    <text x="76" y="50" class="mono tag">2,552 fns prepared</text>
+    <rect x="0" y="60" width="65.7" height="17" rx="4" class="shunt-bar"/>
+    <text x="73.7" y="73" class="mono val shunt-txt">−5.1%</text>
+    <rect x="0" y="82" width="63.2" height="17" rx="4" class="xray-bar"/>
+    <text x="71.2" y="95" class="mono val xray-txt">−4.9%</text>
+
+    <text x="0" y="126" class="row">Hooks on</text>
+    <text x="76" y="126" class="mono tag">setKey + lookupKey</text>
+    <rect x="0" y="136" width="172.7" height="17" rx="4" class="shunt-bar"/>
+    <text x="180.7" y="149" class="mono val shunt-txt">−13.4%</text>
+    <rect x="0" y="158" width="186.9" height="17" rx="4" class="xray-bar"/>
+    <text x="194.9" y="171" class="mono val xray-txt">−14.5%</text>
+  </g>
+
+  <!-- Chart 2: Switching under load -->
+  <g transform="translate(380 70)">
+    <text x="0" y="0" class="title">Switching under load</text>
+    <text x="0" y="18" class="sub">Time to enable hooks · log scale (µs)</text>
+
+    <line x1="10" x2="10" y1="36" y2="190" class="grid"/>
+    <line x1="104.7" x2="104.7" y1="36" y2="190" class="grid"/>
+    <line x1="199.3" x2="199.3" y1="36" y2="190" class="grid"/>
+    <line x1="294" x2="294" y1="36" y2="190" class="grid"/>
+    <text x="10" y="209" class="mono tick">0.1 µs</text>
+    <text x="104.7" y="209" class="mono tick">1 µs</text>
+    <text x="199.3" y="209" class="mono tick">10 µs</text>
+    <text x="294" y="209" class="mono tick">100 µs</text>
+
+    <!-- 1 function: 0.26 us vs 9.76 us (38x) -->
+    <text x="0" y="50" class="row">1 function</text>
+    <text x="88" y="50" class="mono tag">setKey</text>
+    <line x1="49.3" x2="198.3" y1="88" y2="88" stroke="#30363d" stroke-width="2.5"/>
+    <rect x="101.8" y="77" width="44" height="22" rx="11" fill="#0d1117" stroke="#30363d" stroke-width="1.3"/>
+    <text x="123.8" y="92.5" class="mono ratio">38×</text>
+    <circle cx="49.3" cy="88" r="6.5" class="shunt-dot"/>
+    <text x="49.3" y="74" class="mono dval shunt-txt">0.26 µs</text>
+    <path d="M198.3 80.5 L205.8 88 L198.3 95.5 L190.8 88 Z" class="xray-dot"/>
+    <text x="198.3" y="74" class="mono dval xray-txt">9.8 µs</text>
+
+    <!-- 2 functions: 0.28 us vs 22.24 us (79x) -->
+    <text x="0" y="126" class="row">2 functions</text>
+    <text x="88" y="126" class="mono tag">setKey + lookupKey</text>
+    <line x1="52.3" x2="232.2" y1="164" y2="164" stroke="#30363d" stroke-width="2.5"/>
+    <rect x="120.3" y="153" width="44" height="22" rx="11" fill="#0d1117" stroke="#30363d" stroke-width="1.3"/>
+    <text x="142.3" y="168.5" class="mono ratio">79×</text>
+    <circle cx="52.3" cy="164" r="6.5" class="shunt-dot"/>
+    <text x="52.3" y="150" class="mono dval shunt-txt">0.28 µs</text>
+    <path d="M232.2 156.5 L239.7 164 L232.2 171.5 L224.7 164 Z" class="xray-dot"/>
+    <text x="232.2" y="150" class="mono dval xray-txt">22.2 µs</text>
+  </g>
+</svg>
