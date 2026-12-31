@@ -60,8 +60,12 @@ uintptr_t my_enter(void *ctx) noexcept { /* e.g., sem->Wait(); return start_ns; 
 void my_leave(void *ctx, uintptr_t token) noexcept { /* e.g., sem->Post(); */ }
 
 if (const ShuntFn *fn = shunt_find("target")) {
-    shunt_enable(fn, ShuntHooks{my_enter, my_leave, &my_sem});
-    shunt_disable(fn);
+    static const ShuntHooks hooks{my_enter, my_leave, &my_sem};
+    if (shunt_attach(fn, &hooks)) {
+        shunt_enable(fn);
+        shunt_disable(fn);
+        shunt_detach(fn);
+    }
 }
 ```
 
@@ -119,7 +123,7 @@ shunt/
 │   └── ShuntPlugin.cpp   # Out-of-tree LLVM New Pass Manager plugin
 ├── runtime/
 │   ├── shunt.h          # Public C/C++ descriptor & toggle API
-│   └── shunt.cc         # Registry, lookup, serialized hook updates
+│   └── shunt.cc         # Registry, lookup, lock-free hook updates
 ├── tests/                         # Runtime unit tests + FileCheck / LTO plugin tests
 ├── acc/                           # Standalone adaptive concurrency controller & FIFO semaphore
 ├── examples/

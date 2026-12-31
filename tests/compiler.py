@@ -166,7 +166,8 @@ def main():
         '  if (st.count != 1 || !st.name) std::abort();\n'
         '  const ShuntFn *fn = shunt_find(st.name);\n'
         '  if (!fn) std::abort();\n'
-        '  shunt_enable(fn, ShuntHooks{acq, rel, nullptr});\n'
+        '  static const ShuntHooks hooks{acq, rel, nullptr};\n'
+        '  if (!shunt_attach(fn, &hooks) || !shunt_enable(fn)) std::abort();\n'
         '  volatile uint64_t r1 = call_comdat_a(10);\n'
         '  volatile uint64_t r2 = call_comdat_b(20);\n'
         '  (void)r1; (void)r2;\n'
@@ -220,7 +221,8 @@ def main():
         '  if (shunt_find("cg_eval") != nullptr) std::abort();\n'
         '  const ShuntFn *fn = shunt_find("leaf_fn");\n'
         '  if (!fn) std::abort();\n'
-        '  shunt_enable(fn, ShuntHooks{hook_bt, nullptr, nullptr});\n'
+        '  static const ShuntHooks hooks{hook_bt, nullptr, nullptr};\n'
+        '  if (!shunt_attach(fn, &hooks) || !shunt_enable(fn)) std::abort();\n'
         '  volatile uint64_t r = mid_fn(41); (void)r;\n'
         '  if (g_bt < 5) std::abort();\n'
         '  return 0;\n'
@@ -319,9 +321,12 @@ def main():
         '  check(caught && g_raii_destroyed == 2 && g_inner_body_runs == 1);\n'
         '  // 2) Enabled outer + inner: normal return runs paired hooks.\n'
         '  HookCounters oc{0x1111000000000000ULL}, ic{0x2222000000000000ULL}, vc{0x3333000000000000ULL};\n'
-        '  shunt_enable(fn_outer, ShuntHooks{hook_acq, hook_rel, &oc});\n'
-        '  shunt_enable(fn_inner, ShuntHooks{hook_acq, hook_rel, &ic});\n'
-        '  shunt_enable(fn_void, ShuntHooks{hook_acq, hook_rel, &vc});\n'
+        '  const ShuntHooks hooks_outer{hook_acq, hook_rel, &oc};\n'
+        '  const ShuntHooks hooks_inner{hook_acq, hook_rel, &ic};\n'
+        '  const ShuntHooks hooks_void{hook_acq, hook_rel, &vc};\n'
+        '  check(shunt_attach(fn_outer, &hooks_outer) && shunt_enable(fn_outer));\n'
+        '  check(shunt_attach(fn_inner, &hooks_inner) && shunt_enable(fn_inner));\n'
+        '  check(shunt_attach(fn_void, &hooks_void) && shunt_enable(fn_void));\n'
         '  (void)eh_outer(10, false);\n'
         '  check(oc.acq == 1 && oc.rel == 1 && ic.acq == 1 && ic.rel == 1);\n'
         '  check(oc.acq_sum == oc.rel_sum && oc.bad_tokens == 0);\n'
@@ -400,7 +405,8 @@ def main():
             "int main() {\n"
             "  const ShuntFn *fn = shunt_find(\"kept_target\");\n"
             "  if (!fn) std::abort();\n"
-            "  shunt_enable(fn, ShuntHooks{acq, rel, nullptr});\n"
+            "  static const ShuntHooks hooks{acq, rel, nullptr};\n"
+            "  if (!shunt_attach(fn, &hooks) || !shunt_enable(fn)) std::abort();\n"
             "  volatile uint64_t r = kept_target(inlineable_helper(42));\n"
             "  (void)r;\n"
             "  if (g_acq != 1 || g_rel != 1) std::abort();\n"
@@ -506,10 +512,14 @@ def main():
         '  const ShuntFn *f_thr = shunt_find("lat_throwing");\n'
         '  check(f_outer && f_inner && f_rec && f_thr, "all targets found");\n'
         '  FnLatency h_outer{"lat_outer"}, h_inner{"lat_inner"}, h_rec{"lat_recurse"}, h_thr{"lat_throwing"};\n'
-        '  shunt_enable(f_outer, ShuntHooks{latency_enter, latency_leave, &h_outer});\n'
-        '  shunt_enable(f_inner, ShuntHooks{latency_enter, latency_leave, &h_inner});\n'
-        '  shunt_enable(f_rec, ShuntHooks{latency_enter, latency_leave, &h_rec});\n'
-        '  shunt_enable(f_thr, ShuntHooks{latency_enter, latency_leave, &h_thr});\n'
+        '  const ShuntHooks hooks_outer{latency_enter, latency_leave, &h_outer};\n'
+        '  const ShuntHooks hooks_inner{latency_enter, latency_leave, &h_inner};\n'
+        '  const ShuntHooks hooks_rec{latency_enter, latency_leave, &h_rec};\n'
+        '  const ShuntHooks hooks_thr{latency_enter, latency_leave, &h_thr};\n'
+        '  check(shunt_attach(f_outer, &hooks_outer) && shunt_enable(f_outer), "outer");\n'
+        '  check(shunt_attach(f_inner, &hooks_inner) && shunt_enable(f_inner), "inner");\n'
+        '  check(shunt_attach(f_rec, &hooks_rec) && shunt_enable(f_rec), "rec");\n'
+        '  check(shunt_attach(f_thr, &hooks_thr) && shunt_enable(f_thr), "thr");\n'
         '  constexpr int kThreads = 4;\n'
         '  constexpr int kIters = 100;\n'
         '  std::vector<std::thread> threads;\n'
@@ -529,6 +539,7 @@ def main():
         '  }\n'
         '  for (auto &th : threads) th.join();\n'
         '  shunt_disable(f_outer); shunt_disable(f_inner); shunt_disable(f_rec); shunt_disable(f_thr);\n'
+        '  check(shunt_detach(f_outer) && shunt_detach(f_inner) && shunt_detach(f_rec) && shunt_detach(f_thr), "detach");\n'
         '  check(h_outer.count == kThreads * kIters, "outer count");\n'
         '  check(h_inner.count == kThreads * kIters, "inner count");\n'
         '  check(h_rec.count == kThreads * kIters * 6, "recursive depth-6 count");\n'

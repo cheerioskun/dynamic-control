@@ -8,8 +8,8 @@ End-to-end plumbing verification composing four strictly decoupled components:
 2. **Observer (`perf_sampler.cc`):** Linux `perf_event_open` per-CPU LLC-miss
    (`PERF_COUNT_HW_CACHE_MISSES`) IP sampler writing into `mmap` ring buffers.
 3. **Policy (`policy.cc`):** Resolves sampled interior IPs to `ShuntFn*` via
-   `shunt_for_each` + binary search, then applies hysteresis to call
-   `shunt_enable`/`shunt_disable`.
+   `shunt_for_each` + binary search, attaches hooks with `shunt_attach`, and
+   applies hysteresis to call `shunt_enable`/`shunt_disable`.
 4. **Limiter (`acc`):** Standalone adaptive semaphore backed by Linux
    `uncore_imc_*` / `amd_df` DRAM bandwidth counters (`AccCachedSensor`).
 

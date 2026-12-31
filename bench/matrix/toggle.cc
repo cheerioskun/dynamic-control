@@ -86,6 +86,17 @@ struct Control {
   bool xray, visible, pairing;
   const ShuntFn *dc = shunt_find("dc_scalar");
   int id = 0;
+  void attach_hooks() {
+    if (xray)
+      return;
+    static const ShuntHooks pair_hooks{dc_pair_enter, dc_pair_exit, nullptr};
+    static const ShuntHooks observe_hooks{observe, empty_rel, nullptr};
+    static const ShuntHooks empty_hooks{empty_acq, empty_rel, nullptr};
+    shunt_disable(dc);
+    shunt_detach(dc);
+    assert(shunt_attach(dc, pairing ? &pair_hooks
+                                    : (visible ? &observe_hooks : &empty_hooks)));
+  }
   Control(bool xr, bool vis, bool pair = false)
       : xray(xr), visible(vis), pairing(pair) {
     assert(dc);
@@ -95,6 +106,7 @@ struct Control {
     assert(id && __xray_set_handler(pairing   ? xr_pair_handler
                                     : visible ? xobserve
                                               : xempty));
+    attach_hooks();
   }
   void set(bool on) {
     if (xray) {
@@ -105,10 +117,7 @@ struct Control {
         abort();
       }
     } else if (on) {
-      shunt_enable(dc,
-                pairing
-                    ? ShuntHooks{dc_pair_enter, dc_pair_exit, nullptr}
-                    : ShuntHooks{visible ? observe : empty_acq, empty_rel, nullptr});
+      assert(shunt_enable(dc));
     } else
       shunt_disable(dc);
   }
@@ -445,6 +454,7 @@ int main(int argc, char **argv) {
     auto target = ctl.xray ? xr_scalar : dc_scalar;
     assert(__xray_set_handler(xobserve));
     ctl.visible = true;
+    ctl.attach_hooks();
     for (int i = 0; i < 40; i++) {
       bool on = (i % 2) == 0;
       ctl.set(on);
