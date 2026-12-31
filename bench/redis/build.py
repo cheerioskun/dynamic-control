@@ -60,7 +60,7 @@ def link_servers(out, link, runtime, here):
         flags = [out / kind / s if kind != "vanilla" and s.endswith(".o") else s for s in link]
         flags[flags.index("-o")+1] = target
         if kind == "shunt":
-            flags.extend([runtime, "-lstdc++"])
+            flags.append(runtime)
         elif kind == "xray":
             flags.append("-fxray-instrument")
         subprocess.run(flags, check=True)

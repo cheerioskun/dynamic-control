@@ -35,6 +35,7 @@ typedef struct ShuntHooks {
 // Per-function descriptor flags populated by ShuntPlugin.
 enum {
   SHUNT_FN_CAN_THROW = 1u << 0, // Guard uses invoke + cleanup landingpad; throwing enter is safe.
+  SHUNT_FN_WEAK = 1u << 1,      // Weak/linkonce_odr definition; may duplicate across modules.
 };
 
 // Compiler ABI: seven pointer-sized fields, in this order. Descriptors are

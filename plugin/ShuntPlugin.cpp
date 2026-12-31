@@ -145,7 +145,9 @@ Constant *prepareFunction(Function &F, StructType *Record,
   Type *I64 = Type::getInt64Ty(C);
   auto PtrAlign = M.getDataLayout().getPointerABIAlignment(0);
   const bool IsWeak = F.isWeakForLinker();
-  const bool IsELF = Triple(M.getTargetTriple()).isOSBinFormatELF();
+  Triple TT(M.getTargetTriple());
+  const bool IsELF = TT.isOSBinFormatELF();
+  const bool IsMachO = TT.isOSBinFormatMachO();
   const bool CanThrow = !F.doesNotThrow();
 
   ValueToValueMapTy Map;
@@ -180,22 +182,25 @@ Constant *prepareFunction(Function &F, StructType *Record,
   F.setSubprogram(nullptr);
   F.setAttributes(WrapperAttrs);
 
-  // Guard stays at the tail of the module (and in .text.unlikely on ELF) so
-  // cold wrapper code never interleaves with hot [F, F.body] pairs.
+  // Guard stays at the tail of the module (and in a cold section on ELF and
+  // Mach-O) so cold wrapper code never interleaves with hot [F, F.body] pairs.
   Function *Guard = Function::Create(F.getFunctionType(),
                                      GlobalValue::InternalLinkage,
                                      F.getName() + ".guard", M);
   applyHelperLinkage(*Guard, M, IsWeak, IsELF);
   if (IsELF)
     Guard->setSection(".text.unlikely");
+  else if (IsMachO)
+    Guard->setSection("__TEXT,__shunt_guard,regular,pure_instructions");
   Guard->setCallingConv(F.getCallingConv());
   Guard->setAttributes(WrapperAttrs);
   if (CanThrow)
     Guard->setPersonalityFn(GuardPersonality);
   Guard->addFnAttr("shunt.prepared");
 
-  // 1-byte zero-initialized enable flag packed in .bss.shunt_enabled on ELF
-  // (zero PIE relocations, 64 flags per 64B cache line instead of 4).
+  // 1-byte zero-initialized enable flag packed in a dedicated zerofill/BSS
+  // section on ELF and Mach-O (zero PIE relocations, 64 flags per 64B cache
+  // line instead of 4).
   auto *EnabledSlot = new GlobalVariable(M, I8, false,
                                          GlobalValue::InternalLinkage,
                                          ConstantInt::get(I8, 0),
@@ -203,6 +208,8 @@ Constant *prepareFunction(Function &F, StructType *Record,
   applyHelperLinkage(*EnabledSlot, M, IsWeak, IsELF);
   if (IsELF)
     EnabledSlot->setSection(".bss.shunt_enabled");
+  else if (IsMachO)
+    EnabledSlot->setSection("__DATA,__shunt_enabled,zerofill");
   EnabledSlot->setAlignment(Align(1));
 
   auto *HooksSlot = new GlobalVariable(
@@ -297,8 +304,8 @@ Constant *prepareFunction(Function &F, StructType *Record,
   emitReturn(B, GuardDispatch);
 
   Constant *Name = B.CreateGlobalString(F.getName(), "__shunt_name");
-  Constant *Flags =
-      ConstantInt::get(Type::getInt64Ty(C), CanThrow ? 1ULL : 0ULL);
+  uint64_t FlagBits = (CanThrow ? 1ULL : 0ULL) | (IsWeak ? 2ULL : 0ULL);
+  Constant *Flags = ConstantInt::get(Type::getInt64Ty(C), FlagBits);
   return ConstantStruct::get(
       Record, {Name, &F, Body, Guard, EnabledSlot, HooksSlot, Flags});
 }

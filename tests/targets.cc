@@ -11,7 +11,10 @@ void notify(std::uint64_t *value) noexcept { ++*value; }
 
 __attribute__((noinline))
 std::uint64_t recursive(std::uint64_t n) noexcept {
-  return n <= 1 ? 1 : n * recursive(n - 1);
+  if (n <= 1)
+    return 1;
+  volatile std::uint64_t child = recursive(n - 1);
+  return n * child;
 }
 
 __attribute__((noinline))
