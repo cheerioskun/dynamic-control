@@ -2,5 +2,7 @@
 .envrc
 build
 third_party
+presentations
+chart.html
 **/__pycache__
 **/*.pyc
