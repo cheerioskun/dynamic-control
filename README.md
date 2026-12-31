@@ -1,65 +1,113 @@
 # Shunt
 
-Shunt is an LLVM compiler plugin that prepares C and C++ programs for
-dynamically attachable, per-function entry and exit hooks.
+Shunt is an LLVM compiler plugin that lets you attach entry and exit hooks to
+individual C and C++ functions at runtime.
 
-## Features
+Compile your application once with stock Clang and Shunt, without changing a
+line of source code. Decide which functions to instrument while your program
+is running. Switch hooks on and off without rewriting executable code or
+pausing other threads.
 
-- **Cheap to leave off.** Prepare your entire application upfront and pay very
-  little for the hooks you aren't using.
-- **No source edits.** Compile your existing application with stock Clang and
-  the Shunt compiler plugin. No annotations or custom LLVM builds required.
-- **Choose what to hook at runtime.** Discover prepared functions and attach
-  independent entry and exit hooks to each.
-- **Switch hooks on the fly.** Enable and disable hooks without rewriting
-  executable code, making system calls, or pausing other threads.
-- **Give each call its own state.** Pass a value from entry to exit without
-  thread-local storage. Works with recursion, fibers, and user-level threads,
-  even when execution moves between OS threads.
-- **Keep entry and exit paired.** Disable a hook while a function is running
-  and its matching exit hook still runs, even if the function throws an exception.
-
-## Shunt vs. LLVM XRay
-
-| | [LLVM XRay](https://llvm.org/docs/XRay.html) | Shunt |
-|---|---|---|
-| Switching mechanism | Patch executable instructions | Flip a one-byte atomic flag |
-| Hook dispatch | Shared handler receiving function IDs | Independent hooks per function |
-| Per-call state | Managed by the hook author | Passed directly from entry to exit |
-| Entry/exit pairing during toggles | Can produce unmatched events | Preserved for in-flight calls |
+Shunt is designed to be cheap to leave off.
 
 ## How it works
 
 At compile time, Shunt transforms each eligible function into three — the
 original, a guard, and a dispatcher.
 
-- **Original** (`foo.body`) — the original function implementation.
-- **Guard** (`foo.guard`) — wraps the original with entry and exit hooks.
-- **Dispatcher** (`foo`) — retains the original function's name and signature.
-  It checks a one-byte atomic flag (`foo.enabled`) to decide which of the two
-  to call.
-
 ![With hooks off, foo jumps directly to foo.body. With hooks on, foo.guard calls enter, runs the same body, then passes the token from enter to leave.](assets/architecture.svg)
 
-When hooks are disabled, the dispatcher jumps directly to the original function
-body. No hook lookup, synchronization locks, or extra stack frames.
+**With hooks off**, `foo` checks a one-byte atomic flag and jumps directly to
+`foo.body`.
 
-When hooks are enabled, the guard reads the current hook pair from `foo.hooks`
-and calls `enter()`. It saves the return value, called a *token*, on the stack
-and passes it to `leave()` when the function returns or unwinds through an
-exception.
+**With hooks on**, `foo` jumps to `foo.guard`, which wraps the original
+function with `enter()` and `leave()`.
 
-### Controlling hooks at runtime
+Each call carries its own state. The guard saves the token returned by
+`enter()` on the stack and passes it to `leave()`. The token can hold a
+timestamp, a request ID, or a pointer to arbitrary application state.
+
+This works naturally with recursion, fibers, and user-level threads, even
+across OS threads.
+
+Once `enter()` returns, its matching `leave()` will run even if hooks are
+disabled mid-call or the original function throws an exception.
+
+## Runtime API
 
 Before `main()`, each module registers its prepared functions with the Shunt
-runtime. The runtime exposes four operations for managing hooks.
+runtime. You can discover them by name (`shunt_find`), address
+(`shunt_find_by_addr`), or enumeration (`shunt_for_each`).
 
-| Operation | Effect |
-|---|---|
-| `shunt_attach` | Bind a pair of hooks to a function. |
-| `shunt_enable` | Route subsequent calls through the guard. |
-| `shunt_disable` | Route subsequent calls directly to the original body. |
-| `shunt_detach` | Remove the binding from a disabled function. |
+Shunt provides two ways to carry state.
 
-Attaching hooks and enabling them are separate operations. You can prepare a
-set of hooks ahead of time and switch them on and off as often as needed.
+- **Context (`void *ctx`)** — a user-supplied pointer shared across calls,
+  passed to both hooks.
+- **Token (`uintptr_t`)** — a machine word returned by `enter()` and passed
+  to the corresponding `leave()`.
+
+In this example, the application provides `now_ns()`, `Histogram`, and
+`histogram_record()`.
+
+```c
+static uintptr_t enter(void *ctx) {
+    return now_ns();
+}
+
+static void leave(void *ctx, uintptr_t start) {
+    Histogram *hist = ctx;
+    histogram_record(hist, now_ns() - start);
+}
+```
+
+The same hooks can be reused across functions, each with its own histogram.
+
+```c
+static Histogram foo_hist, bar_hist;
+
+static const ShuntHooks foo_hooks = { enter, leave, &foo_hist };
+static const ShuntHooks bar_hooks = { enter, leave, &bar_hist };
+```
+
+**Attach** a pair of hooks to a prepared function. Each function can have
+one attachment at a time.
+
+```c
+const ShuntFn *fn = shunt_find("foo");
+
+if (!shunt_attach(fn, &foo_hooks))
+    return;
+```
+
+**Enable and disable** the hooks as often as needed. *This is very cheap to do.*
+
+```c
+foo();              // Unmeasured
+
+shunt_enable(fn);
+foo();              // Measured
+
+shunt_disable(fn);
+foo();              // Unmeasured
+```
+
+**Detach** the hooks from a disabled function.
+
+```c
+shunt_detach(fn);
+```
+
+The hooks and their context must remain valid until all in-flight calls have
+completed.
+
+## Shunt vs. LLVM XRay
+
+Both Shunt and [LLVM XRay](https://llvm.org/docs/XRay.html) support dynamically
+enabling and disabling instrumentation on individual functions.
+
+| | LLVM XRay | Shunt |
+|---|---|---|
+| Switching mechanism | Patch executable instructions | Flip a one-byte atomic flag |
+| Hook dispatch | Shared handler receiving function IDs | Independent hooks per function |
+| Per-call state | Managed by the hook author | Passed directly from entry to exit |
+| Entry/exit pairing during toggles | Can produce unmatched events | Preserved for in-flight calls |
