@@ -1,65 +1,79 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 232" role="img" aria-labelledby="title desc">
-  <title id="title">Two paths through foo</title>
-  <desc id="desc">With hooks off, foo jumps straight to the original body.
-    With hooks on, the guard runs enter before the same body and leave after it.
-    The dotted line shows the token passed from enter to leave.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" height="300" role="img" aria-labelledby="title desc">
+  <title id="title">How Shunt dispatches a call to foo</title>
+  <desc id="desc">If foo.enabled is set, foo jumps to foo.guard. Otherwise it jumps to foo.body. The guard saves the token from enter, runs foo.body, and calls leave with that token.</desc>
   <style>
-    :root {
-      --ink: #1d2939;
-      --off: #526478;
-      --on: #c34416;
-      --body: #e7ecf3;
-      --paper: #fff;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --ink: #e6edf3;
-        --off: #adbaca;
-        --on: #ff9464;
-        --body: #192331;
-        --paper: #0d1117;
-      }
-    }
-    text {
-      fill: var(--ink);
-      text-anchor: middle;
-      font: 600 21px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
-    .state { font: 600 20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-    @media (max-width: 540px) {
-      text, .state { font-size: 23px; }
-    }
-    .on { fill: var(--on); }
-    .off { fill: var(--off); }
-    path { fill: none; stroke-linecap: round; }
+    text { font: 600 18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #e6edf3 }
+    .code { font: 600 20px ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace }
+    .name { font-size: 22px }
+    .role { font-size: 15px; font-weight: 500; text-anchor: end }
+    .blue { fill: #93caff }
+    .gold { fill: #ffcd73 }
+    .green { fill: #89e6a4; text-anchor: middle; font-size: 18px }
+    .puzzle { stroke-width: 1.5; stroke-linejoin: round }
+    .guard { fill: #352810; stroke: #dda039 }
+    .body { fill: #112b47; stroke: #58a6ff }
+    .value { fill: #0d3020; stroke: #49b96c; stroke-width: 1.3 }
   </style>
+  <defs>
+    <g id="token">
+      <rect width="80" height="32" rx="16" class="value"/>
+      <text x="40" y="22" class="code green">token</text>
+    </g>
+  </defs>
+  <rect x=".5" y=".5" width="719" height="299" rx="14" fill="#0d1117" stroke="#30363d"/>
 
-  <!-- Both routes pass through the same function body. -->
-  <rect x="280" y="16" width="160" height="163" rx="9" fill="var(--body)"/>
-  <text x="360" y="105">foo.body</text>
+  <!-- Dispatcher -->
+  <g transform="translate(24 17)">
+    <g class="puzzle" stroke="#58a6ff">
+      <path fill="#182f49" d="M0 22 C15 -3 89 -6 122 13 H310 Q320 13 320 23 V62 H56
+        c-4 0 -5 7 -9 7 H31 c-4 0 -5 -7 -9 -7 H0 Z"/>
+      <path fill="#142237" d="M0 62 H22 c4 0 5 7 9 7 H47 c4 0 5 -7 9 -7 H320
+        V107 Q320 115 312 115 H77 c-4 0 -5 7 -9 7 H52 c-4 0 -5 -7 -9 -7 H30 Q21 115 21 124
+        V152 Q21 161 30 161 H43 c4 0 5 7 9 7 H68 c4 0 5 -7 9 -7 H312 Q320 161 320 169
+        V193 Q320 201 312 201 H77 c-4 0 -5 7 -9 7 H52 c-4 0 -5 -7 -9 -7 H30 Q21 201 21 210
+        V238 Q21 247 30 247 H43 c4 0 5 7 9 7 H68 c4 0 5 -7 9 -7 H312 Q320 247 320 255
+        V256 Q320 265 310 265 H10 Q0 265 0 255 Z"/>
+      <path class="guard" d="M30 115 H43 c4 0 5 7 9 7 H68 c4 0 5 -7 9 -7 H312 Q320 115 320 124
+        V152 Q320 161 312 161 H77 c-4 0 -5 7 -9 7 H52 c-4 0 -5 -7 -9 -7 H30 Q21 161 21 152 V124 Q21 115 30 115 Z"/>
+      <path class="body" d="M30 201 H43 c4 0 5 7 9 7 H68 c4 0 5 -7 9 -7 H312 Q320 201 320 210
+        V238 Q320 247 312 247 H77 c-4 0 -5 7 -9 7 H52 c-4 0 -5 -7 -9 -7 H30 Q21 247 21 238 V210 Q21 201 30 201 Z"/>
+    </g>
+    <text x="20" y="45" class="code name">foo()</text>
+    <text x="300" y="44" class="role blue">Dispatcher</text>
+    <text x="20" y="96">if</text>
+    <path class="value" d="M48 89 L63 73 H203 L218 89 L203 105 H63 Z"/>
+    <text x="133" y="95" class="code green">foo.enabled</text>
+    <text x="230" y="96">then</text>
+    <text x="41" y="146" class="gold">jump to</text>
+    <text x="121" y="146" class="code">foo.guard()</text>
+    <text x="20" y="188">else</text>
+    <text x="41" y="232" class="blue">jump to</text>
+    <text x="121" y="232" class="code">foo.body()</text>
+  </g>
 
-  <!-- The dispatcher chooses the direct or guarded path once per call. -->
-  <g stroke-width="5">
-    <path d="M48 48 H672" stroke="var(--off)"/>
-    <path d="M78 48 C132 48 111 150 165 150 H555 C609 150 588 48 642 48" stroke="var(--on)"/>
+  <!-- Guard -->
+  <g transform="translate(376 17)">
+    <g class="puzzle" stroke="#dda039">
+      <path fill="#483414" d="M0 22 C15 -3 89 -6 122 13 H310 Q320 13 320 23 V53 Q320 61 312 61
+        H77 c-4 0 -5 7 -9 7 H52 c-4 0 -5 -7 -9 -7 H30 Q21 61 21 70
+        V238 Q21 247 30 247 H43 c4 0 5 7 9 7 H68 c4 0 5 -7 9 -7 H312 Q320 247 320 255
+        V256 Q320 265 310 265 H10 Q0 265 0 255 Z"/>
+      <path class="guard" d="M30 61 H43 c4 0 5 7 9 7 H68 c4 0 5 -7 9 -7 H312 Q320 61 320 70
+        V114 Q320 123 312 123 H77 c-4 0 -5 7 -9 7 H52 c-4 0 -5 -7 -9 -7 H30 Q21 123 21 114 V70 Q21 61 30 61 Z"/>
+      <path class="body" d="M30 123 H43 c4 0 5 7 9 7 H68 c4 0 5 -7 9 -7 H312 Q320 123 320 132
+        V176 Q320 185 312 185 H77 c-4 0 -5 7 -9 7 H52 c-4 0 -5 -7 -9 -7 H30 Q21 185 21 176 V132 Q21 123 30 123 Z"/>
+      <path class="guard" d="M30 185 H43 c4 0 5 7 9 7 H68 c4 0 5 -7 9 -7 H312 Q320 185 320 194
+        V238 Q320 247 312 247 H77 c-4 0 -5 7 -9 7 H52 c-4 0 -5 -7 -9 -7 H30 Q21 247 21 238 V194 Q21 185 30 185 Z"/>
+    </g>
+    <text x="20" y="45" class="code name">foo.guard()</text>
+    <text x="300" y="44" class="role gold">Guard</text>
+    <use href="#token" x="40" y="78"/>
+    <text x="134" y="100" class="code gold">=</text>
+    <text x="162" y="100" class="code">enter()</text>
+    <text x="41" y="163" class="code">foo.body()</text>
+    <text x="300" y="161" class="role blue">Original</text>
+    <text x="41" y="224" class="code">leave(</text>
+    <use href="#token" x="118" y="202"/>
+    <text x="202" y="224" class="code">)</text>
   </g>
-  <g fill="var(--ink)">
-    <circle cx="48" cy="48" r="7"/>
-    <circle cx="672" cy="48" r="7"/>
-  </g>
-  <text x="48" y="83">foo()</text>
-  <text x="669" y="83">return</text>
-  <text x="128" y="30" class="state off">Hooks off</text>
-  <text x="128" y="190" class="state on">Hooks on</text>
-
-  <!-- The guard carries the token across the call to the original body. -->
-  <g fill="var(--paper)" stroke="var(--on)" stroke-width="4.5">
-    <circle cx="193" cy="150" r="8"/>
-    <circle cx="527" cy="150" r="8"/>
-  </g>
-  <text x="193" y="121" class="on">enter()</text>
-  <text x="527" y="121" class="on">leave()</text>
-  <path d="M193 169 V194 Q193 206 205 206 H314 M406 206 H515 Q527 206 527 194 V169"
-        stroke="var(--on)" stroke-width="2" stroke-dasharray="4 6"/>
-  <text x="360" y="213" class="on">token</text>
 </svg>
