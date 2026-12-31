@@ -1,4 +1,4 @@
-//===- DynamicControlPlugin.cpp - Out-of-tree LLVM pass plugin ------------===//
+//===- ShuntPlugin.cpp - Out-of-tree LLVM pass plugin ---------------------===//
 //
 // Atomic function-entry dispatch and per-function toggleable guards as a
 // standalone LLVM New Pass Manager plugin (-fpass-plugin=...).
@@ -34,17 +34,17 @@ using namespace llvm;
 
 namespace {
 
-static cl::opt<unsigned> DcMinInsts(
-    "dc-min-insts", cl::init(10),
-    cl::desc("Minimum IR instruction count for dynamic-control preparation")
+static cl::opt<unsigned> ShuntMinInsts(
+    "shunt-min-insts", cl::init(10),
+    cl::desc("Minimum IR instruction count for shunt preparation")
   );
 
 unsigned getMinInsts() {
-  if (DcMinInsts.getNumOccurrences() > 0)
-    return DcMinInsts;
-  if (const char *env = std::getenv("DC_MIN_INSTS"))
+  if (ShuntMinInsts.getNumOccurrences() > 0)
+    return ShuntMinInsts;
+  if (const char *env = std::getenv("SHUNT_MIN_INSTS"))
     return static_cast<unsigned>(std::strtoul(env, nullptr, 10));
-  return DcMinInsts;
+  return ShuntMinInsts;
 }
 
 // Keep parameter/return contracts and safe codegen/unwinding attributes,
@@ -152,7 +152,7 @@ Constant *prepareFunction(Function &F, StructType *Record,
   // Recursive references must continue to call the original dispatcher.
   Map[&F] = &F;
   Function *Body = CloneFunction(&F, Map);
-  Body->setName(F.getName() + ".dc_body");
+  Body->setName(F.getName() + ".shunt_body");
   applyHelperLinkage(*Body, M, IsWeak, IsELF);
 #if LLVM_VERSION_MAJOR >= 22
   // A cloned definition needs its own LTO identity after renaming.
@@ -160,7 +160,7 @@ Constant *prepareFunction(Function &F, StructType *Record,
 #endif
   Body->removeFnAttr(Attribute::AlwaysInline);
   Body->addFnAttr(Attribute::NoInline);
-  Body->addFnAttr("dc.prepared");
+  Body->addFnAttr("shunt.prepared");
 
   // Keep Body adjacent to F in hot .text so disabled calls stay in one L1i line.
   Body->removeFromParent();
@@ -181,10 +181,10 @@ Constant *prepareFunction(Function &F, StructType *Record,
   F.setAttributes(WrapperAttrs);
 
   // Guard stays at the tail of the module (and in .text.unlikely on ELF) so
-  // cold wrapper code never interleaves with hot [F, F.dc_body] pairs.
+  // cold wrapper code never interleaves with hot [F, F.shunt_body] pairs.
   Function *Guard = Function::Create(F.getFunctionType(),
                                      GlobalValue::InternalLinkage,
-                                     F.getName() + ".dc_guard", M);
+                                     F.getName() + ".shunt_guard", M);
   applyHelperLinkage(*Guard, M, IsWeak, IsELF);
   if (IsELF)
     Guard->setSection(".text.unlikely");
@@ -192,34 +192,34 @@ Constant *prepareFunction(Function &F, StructType *Record,
   Guard->setAttributes(WrapperAttrs);
   if (CanThrow)
     Guard->setPersonalityFn(GuardPersonality);
-  Guard->addFnAttr("dc.prepared");
+  Guard->addFnAttr("shunt.prepared");
 
-  // 1-byte zero-initialized enable flag packed in .bss.dc_enabled on ELF
+  // 1-byte zero-initialized enable flag packed in .bss.shunt_enabled on ELF
   // (zero PIE relocations, 64 flags per 64B cache line instead of 4).
   auto *EnabledSlot = new GlobalVariable(M, I8, false,
                                          GlobalValue::InternalLinkage,
                                          ConstantInt::get(I8, 0),
-                                         F.getName() + ".dc_enabled");
+                                         F.getName() + ".shunt_enabled");
   applyHelperLinkage(*EnabledSlot, M, IsWeak, IsELF);
   if (IsELF)
-    EnabledSlot->setSection(".bss.dc_enabled");
+    EnabledSlot->setSection(".bss.shunt_enabled");
   EnabledSlot->setAlignment(Align(1));
 
   auto *HooksSlot = new GlobalVariable(
       M, Ptr, false, GlobalValue::InternalLinkage,
       ConstantPointerNull::get(cast<PointerType>(Ptr)),
-      F.getName() + ".dc_hooks");
+      F.getName() + ".shunt_hooks");
   applyHelperLinkage(*HooksSlot, M, IsWeak, IsELF);
   HooksSlot->setAlignment(PtrAlign);
 
   // Guard: snapshot hooks directly from HooksSlot on entry (avoiding cold
-  // DcFunction descriptor loads) along with the per-invocation token in a
+  // ShuntFn descriptor loads) along with the per-invocation token in a
   // stack slot, run body, and pass both to exit. Loading the token right
-  // before each __dc_exit keeps it off the invoke unwind live-in set (avoiding
+  // before each __shunt_fn_leave keeps it off the invoke unwind live-in set (avoiding
   // an ARM64 -O0 GlobalISel bug that dropped x1 reloads in cleanup lpads).
-  // For throwing functions, invoke body with a cleanup landingpad so __dc_exit
-  // still runs if body unwinds, while an exception from __dc_enter unwinds
-  // directly without invoking body or __dc_exit.
+  // For throwing functions, invoke body with a cleanup landingpad so __shunt_fn_leave
+  // still runs if body unwinds, while an exception from __shunt_fn_enter unwinds
+  // directly without invoking body or __shunt_fn_leave.
   IRBuilder<> B(BasicBlock::Create(C, "entry", Guard));
   auto *TokenSlot = B.CreateAlloca(I64, nullptr, "token_slot");
   TokenSlot->setAlignment(PtrAlign);
@@ -263,7 +263,7 @@ Constant *prepareFunction(Function &F, StructType *Record,
   }
 
   // Dispatcher: relaxed 1-byte load so the disabled fast path pays no acquire
-  // barrier (and fuses adrp+ldrb on ARM64); __dc_enter issues fence(acquire)
+  // barrier (and fuses adrp+ldrb on ARM64); __shunt_fn_enter issues fence(acquire)
   // before loading hooks on the guarded path.
   BasicBlock *EntryBB = BasicBlock::Create(C, "entry", &F);
   BasicBlock *FastBB = BasicBlock::Create(C, "fast", &F);
@@ -296,7 +296,7 @@ Constant *prepareFunction(Function &F, StructType *Record,
   GuardDispatch->setTailCallKind(CallInst::TCK_MustTail);
   emitReturn(B, GuardDispatch);
 
-  Constant *Name = B.CreateGlobalString(F.getName(), "__dc_name");
+  Constant *Name = B.CreateGlobalString(F.getName(), "__shunt_name");
   Constant *Flags =
       ConstantInt::get(Type::getInt64Ty(C), CanThrow ? 1ULL : 0ULL);
   return ConstantStruct::get(
@@ -318,12 +318,12 @@ bool hasBlockAddressUser(const Function &F) {
 }
 
 bool isRuntimeSymbol(StringRef Name) {
-  return Name.starts_with("__dc_") || Name == "dc_find" ||
-         Name == "dc_find_by_addr" || Name == "dc_for_each" ||
-         Name == "dc_enable" || Name == "dc_disable";
+  return Name.starts_with("__shunt_") || Name == "shunt_find" ||
+         Name == "shunt_find_by_addr" || Name == "shunt_for_each" ||
+         Name == "shunt_enable" || Name == "shunt_disable";
 }
 
-class DynamicControlPass : public PassInfoMixin<DynamicControlPass> {
+class ShuntPass : public PassInfoMixin<ShuntPass> {
 public:
   static bool isRequired() { return true; }
 
@@ -336,7 +336,7 @@ public:
     SetVector<std::pair<Function *, Constant *>> Selected;
     for (Function &F : M) {
       if (F.isDeclarationForLinker() || F.isIntrinsic() || F.isVarArg() ||
-          F.hasFnAttribute("dc.prepared") ||
+          F.hasFnAttribute("shunt.prepared") ||
           F.hasFnAttribute(Attribute::Naked) || hasUnsupportedParamAttr(F) ||
           hasBlockAddressUser(F) || isRuntimeSymbol(F.getName()))
         continue;
@@ -357,40 +357,40 @@ public:
     Type *Ptr = PointerType::getUnqual(C);
     Type *Size = M.getDataLayout().getIntPtrType(C);
     Type *I64 = Type::getInt64Ty(C);
-    // runtime/dynamic_control.h: {name, entry, body, guard, enabled, hooks, flags}.
+    // runtime/shunt.h: {name, entry, body, guard, enabled, hooks, flags}.
     auto *Record = StructType::get(C, {Ptr, Ptr, Ptr, Ptr, Ptr, Ptr, I64});
     auto *TableTy = ArrayType::get(Record, Selected.size());
     auto *Table = new GlobalVariable(M, TableTy, true,
                                      GlobalValue::InternalLinkage,
-                                     PoisonValue::get(TableTy), "__dc_functions");
+                                     PoisonValue::get(TableTy), "__shunt_functions");
     auto *EnterTy = FunctionType::get(Ptr, {Ptr, Ptr}, false);
     auto *ExitTy = FunctionType::get(Type::getVoidTy(C), {Ptr, I64}, false);
     auto *VoidPtrTy = FunctionType::get(Type::getVoidTy(C), {Ptr}, false);
-    FunctionCallee Enter = M.getOrInsertFunction("__dc_enter", EnterTy);
-    FunctionCallee Exit = M.getOrInsertFunction("__dc_exit", ExitTy);
+    FunctionCallee Enter = M.getOrInsertFunction("__shunt_fn_enter", EnterTy);
+    FunctionCallee Exit = M.getOrInsertFunction("__shunt_fn_leave", ExitTy);
     if (auto *ExitFn = dyn_cast<Function>(Exit.getCallee()))
       ExitFn->addFnAttr(Attribute::NoUnwind);
 
     SmallVector<Constant *> Records;
     for (auto [F, GuardPers] : Selected) {
       Records.push_back(prepareFunction(*F, Record, Enter, Exit, GuardPers));
-      F->addFnAttr("dc.prepared");
+      F->addFnAttr("shunt.prepared");
     }
     Table->setInitializer(ConstantArray::get(TableTy, Records));
 
-    // runtime/dynamic_control.h: {const DcFunction*, size_t, DcModule*}.
+    // runtime/shunt.h: {const ShuntFn*, size_t, ShuntModule*}.
     auto *ModuleTy = StructType::get(C, {Ptr, Size, Ptr});
     auto *Node = new GlobalVariable(
         M, ModuleTy, false, GlobalValue::InternalLinkage,
         ConstantStruct::get(
             ModuleTy, {Table, ConstantInt::get(Size, Records.size()),
                        ConstantPointerNull::get(cast<PointerType>(Ptr))}),
-        "__dc_module");
-    auto Register = M.getOrInsertFunction("__dc_register_module", VoidPtrTy);
+        "__shunt_module");
+    auto Register = M.getOrInsertFunction("__shunt_register_module", VoidPtrTy);
     auto *Init = Function::Create(FunctionType::get(Type::getVoidTy(C), false),
-                                  GlobalValue::InternalLinkage, "__dc_init", M);
+                                  GlobalValue::InternalLinkage, "__shunt_init", M);
     Init->addFnAttr(Attribute::NoUnwind);
-    Init->addFnAttr("dc.prepared");
+    Init->addFnAttr("shunt.prepared");
     IRBuilder<> B(BasicBlock::Create(C, "entry", Init));
     B.CreateCall(Register, {Node});
     B.CreateRetVoid();
@@ -402,14 +402,14 @@ public:
 } // namespace
 
 extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
-  return {LLVM_PLUGIN_API_VERSION, "DynamicControl", "0.2",
+  return {LLVM_PLUGIN_API_VERSION, "Shunt", "0.2",
           [](PassBuilder &PB) {
             PB.registerPipelineParsingCallback(
                 [](StringRef Name, ModulePassManager &MPM,
                    ArrayRef<PassBuilder::PipelineElement>) {
-                  if (Name == "dynamic-control" ||
-                      Name == "dynamic-control-plugin") {
-                    MPM.addPass(DynamicControlPass());
+                  if (Name == "shunt" ||
+                      Name == "shunt-plugin") {
+                    MPM.addPass(ShuntPass());
                     return true;
                   }
                   return false;
@@ -418,17 +418,17 @@ extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
 #if LLVM_VERSION_MAJOR >= 20
                 [](ModulePassManager &MPM, OptimizationLevel,
                    ThinOrFullLTOPhase) {
-                  MPM.addPass(DynamicControlPass());
+                  MPM.addPass(ShuntPass());
                 }
 #else
                 [](ModulePassManager &MPM, OptimizationLevel) {
-                  MPM.addPass(DynamicControlPass());
+                  MPM.addPass(ShuntPass());
                 }
 #endif
             );
             PB.registerFullLinkTimeOptimizationLastEPCallback(
                 [](ModulePassManager &MPM, OptimizationLevel) {
-                  MPM.addPass(DynamicControlPass());
+                  MPM.addPass(ShuntPass());
                 });
           }};
 }

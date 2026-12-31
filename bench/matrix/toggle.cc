@@ -1,4 +1,4 @@
-#include "dynamic_control.h"
+#include "shunt.h"
 #include <algorithm>
 #include <atomic>
 #include <cassert>
@@ -84,7 +84,7 @@ static void xr_pair_handler(int32_t, XRayEntryType event) {
 
 struct Control {
   bool xray, visible, pairing;
-  const DcFunction *dc = dc_find("dc_scalar");
+  const ShuntFn *dc = shunt_find("dc_scalar");
   int id = 0;
   Control(bool xr, bool vis, bool pair = false)
       : xray(xr), visible(vis), pairing(pair) {
@@ -105,12 +105,12 @@ struct Control {
         abort();
       }
     } else if (on) {
-      dc_enable(dc,
+      shunt_enable(dc,
                 pairing
-                    ? DcHooks{dc_pair_enter, dc_pair_exit, nullptr}
-                    : DcHooks{visible ? observe : empty_acq, empty_rel, nullptr});
+                    ? ShuntHooks{dc_pair_enter, dc_pair_exit, nullptr}
+                    : ShuntHooks{visible ? observe : empty_acq, empty_rel, nullptr});
     } else
-      dc_disable(dc);
+      shunt_disable(dc);
   }
 };
 

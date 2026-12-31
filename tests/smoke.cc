@@ -1,4 +1,4 @@
-#include "dynamic_control.h"
+#include "shunt.h"
 
 #include <atomic>
 #include <cstdint>
@@ -70,10 +70,10 @@ void lifo_release(void *ctx, std::uintptr_t token) noexcept {
 }
 
 Counter counter_a, counter_b;
-const DcHooks hooks_a{count_acquire, count_release, &counter_a};
-const DcHooks hooks_b{count_acquire, count_release, &counter_b};
+const ShuntHooks hooks_a{count_acquire, count_release, &counter_a};
+const ShuntHooks hooks_b{count_acquire, count_release, &counter_b};
 
-const DcFunction *disable_current = nullptr;
+const ShuntFn *disable_current = nullptr;
 
 void check(bool condition, const char *message) {
   if (!condition) {
@@ -82,8 +82,8 @@ void check(bool condition, const char *message) {
   }
 }
 
-const DcFunction *find(const char *name) {
-  auto *function = dc_find(name);
+const ShuntFn *find(const char *name) {
+  auto *function = shunt_find(name);
   check(function != nullptr, name);
   return function;
 }
@@ -91,47 +91,47 @@ const DcFunction *find(const char *name) {
 
 extern "C" void fixture_disable_current() noexcept {
   if (disable_current)
-    dc_disable(disable_current);
+    shunt_disable(disable_current);
 }
 
 int main(int argc, char **argv) {
   check(controlled(7) == 22, "initial result");
-  check(dc_find("missing") == nullptr, "missing name");
+  check(shunt_find("missing") == nullptr, "missing name");
 
   if (argc > 1 && std::strcmp(argv[1], "--expect-unprepared") == 0) {
-    check(dc_find("controlled") == nullptr, "pass disabled");
-    check(dc_find("sum10") == nullptr, "pass disabled (sum10)");
+    check(shunt_find("controlled") == nullptr, "pass disabled");
+    check(shunt_find("sum10") == nullptr, "pass disabled (sum10)");
     std::puts("smoke: plugin off leaves targets unprepared");
     return 0;
   }
 
   if (argc > 1 && std::strcmp(argv[1], "--expect-default-threshold") == 0) {
-    // Default -dc-min-insts=10 skips tiny 3-inst controlled() and prepares >=10-inst sum10().
-    check(dc_find("controlled") == nullptr, "tiny function skipped under default threshold");
+    // Default -shunt-min-insts=10 skips tiny 3-inst controlled() and prepares >=10-inst sum10().
+    check(shunt_find("controlled") == nullptr, "tiny function skipped under default threshold");
     const auto *sum = find("sum10");
-    dc_enable(sum, hooks_a);
+    shunt_enable(sum, hooks_a);
     check(sum10(1, 2, 3, 4, 5, 6, 7, 8, 9, 10) == 55, "sum10 result");
     check(counter_a.acquires == 1 && counter_a.releases == 1, "sum10 hooked");
-    dc_disable(sum);
+    shunt_disable(sum);
     std::puts("smoke: default 10-instruction threshold verified");
     return 0;
   }
 
   const auto *function = find("controlled");
-  check(dc_find_by_addr(reinterpret_cast<const void *>(&controlled)) == function,
-        "dc_find_by_addr matches entry");
+  check(shunt_find_by_addr(reinterpret_cast<const void *>(&controlled)) == function,
+        "shunt_find_by_addr matches entry");
 
   unsigned count = 0;
-  dc_for_each(
-      [](const DcFunction *, void *ctx) noexcept {
+  shunt_for_each(
+      [](const ShuntFn *, void *ctx) noexcept {
         ++*static_cast<unsigned *>(ctx);
         return true;
       },
       &count);
-  check(count >= 7, "dc_for_each enumerates both modules");
+  check(count >= 7, "shunt_for_each enumerates both modules");
 
   check(counter_a.acquires == 0 && counter_a.releases == 0, "starts disabled");
-  dc_enable(function, hooks_a);
+  shunt_enable(function, hooks_a);
   check(controlled(7) == 22 && counter_a.acquires == 1 && counter_a.releases == 1,
         "enabled direct call");
   auto *address = &controlled;
@@ -140,54 +140,54 @@ int main(int argc, char **argv) {
 
   // Bind a different hook set to a second function concurrently.
   auto *other = find("other_module");
-  dc_enable(other, hooks_b);
+  shunt_enable(other, hooks_b);
   check(other_module(7) == 9 && counter_b.acquires == 1 && counter_b.releases == 1,
         "second module with independent hook set");
   check(counter_a.acquires == 2, "independent hook counters do not collide");
-  dc_disable(other);
-  dc_disable(function);
+  shunt_disable(other);
+  shunt_disable(function);
   check(controlled(7) == 22 && counter_a.acquires == 2 && counter_a.releases == 2,
         "disabled again");
 
   auto *notification = find("notify");
-  dc_enable(notification, hooks_a);
+  shunt_enable(notification, hooks_a);
   std::uint64_t value = 10;
   notify(&value);
   check(value == 11 && counter_a.acquires == 3 && counter_a.releases == 3,
         "void/pointer forwarding");
-  dc_disable(notification);
+  shunt_disable(notification);
 
   auto *recursion = find("recursive");
   LifoTokenCheck lifo{};
-  dc_enable(recursion, DcHooks{lifo_acquire, lifo_release, &lifo});
+  shunt_enable(recursion, ShuntHooks{lifo_acquire, lifo_release, &lifo});
   check(recursive(5) == 120 && lifo.ok && lifo.depth == 0 &&
             lifo.verified >= 1 && lifo.max_depth == lifo.verified,
         "recursive result and LIFO per-invocation tokens");
-  dc_disable(recursion);
+  shunt_disable(recursion);
 
   auto *sum = find("sum10");
-  dc_enable(sum, hooks_a);
+  shunt_enable(sum, hooks_a);
   check(sum10(1, 2, 3, 4, 5, 6, 7, 8, 9, 10) == 55, "stack argument forwarding");
-  dc_disable(sum);
+  shunt_disable(sum);
 
   auto *fp = find("floating");
-  dc_enable(fp, hooks_a);
+  shunt_enable(fp, hooks_a);
   check(floating(1.25, 2.5) == 3.75, "floating-point forwarding");
-  dc_disable(fp);
+  shunt_disable(fp);
 
   // 128-byte struct by value: skipped on x86-64 (byval), prepared on ARM64.
   Big128 big{};
   for (std::uint64_t i = 0; i < 16; ++i)
     big.w[i] = i + 1;
-  if (const auto *big_fn = dc_find("sum_struct128")) {
-    dc_enable(big_fn, hooks_a);
+  if (const auto *big_fn = shunt_find("sum_struct128")) {
+    shunt_enable(big_fn, hooks_a);
     check(sum_struct128(big) == 41, "struct128 hooked forwarding");
-    dc_disable(big_fn);
+    shunt_disable(big_fn);
   }
   check(sum_struct128(big) == 41, "struct128 unhooked call");
 
   disable_current = find("disable_self");
-  dc_enable(disable_current, hooks_a);
+  shunt_enable(disable_current, hooks_a);
   auto before = counter_a.acquires.load();
   check(disable_self(7) == 8, "disable inside active invocation");
   check(counter_a.acquires == before + 1 && counter_a.releases == counter_a.acquires,
@@ -197,9 +197,9 @@ int main(int argc, char **argv) {
 
   std::thread toggler([&] {
     for (unsigned i = 0; i < 100000; ++i) {
-      dc_enable(function, (i & 1) ? hooks_a : hooks_b);
+      shunt_enable(function, (i & 1) ? hooks_a : hooks_b);
       if ((i & 3) == 0)
-        dc_disable(function);
+        shunt_disable(function);
     }
   });
   for (unsigned i = 0; i < 100000; ++i)

@@ -1,4 +1,4 @@
-# dynamic-control
+# shunt
 
 An out-of-tree LLVM pass plugin (`-fpass-plugin`) and small C/C++ runtime for
 toggling per-function entry/exit hooks at runtime. Dispatch uses a 1-byte
@@ -12,7 +12,7 @@ patching.
   Enabling or disabling a function is a userspace atomic store to a 1-byte
   `.bss` flag — no `mprotect`, no W^X code patching, and no stop-the-world
   pauses.
-- **Arbitrary per-function hooks:** Attach independent `(acquire, release, ctx)`
+- **Arbitrary per-function hooks:** Attach independent `(enter, leave, ctx)`
   callbacks per function at runtime instead of multiplexing through a single
   global handler.
 - **Strict entry/exit pairing guarantees:** Each guarded call snapshots its hook
@@ -25,22 +25,22 @@ patching.
 
 ## How it works
 
-![dynamic-control v2 architecture](assets/architecture.svg)
+![shunt v2 architecture](assets/architecture.svg)
 
 At the end of per-file optimization (`OptimizerLastEP`, or at LTO PostLink via
 `-Wl,--load-pass-plugin=...` with `lld`), the pass instruments every eligible
-definition with at least `DC_MIN_INSTS` IR instructions (default **10**):
+definition with at least `SHUNT_MIN_INSTS` IR instructions (default **10**):
 
-- `foo` loads its 1-byte `.bss` flag (`foo.dc_enabled`) with relaxed ordering
-  and `musttail`-branches directly to adjacent `foo.dc_body` (disabled fast
-  path) or cold `.text.unlikely` `foo.dc_guard` (hooked path).
-- `foo.dc_guard` calls `__dc_enter(&foo.dc_hooks)` (acquire fence + snapshot
-  of `foo.dc_hooks` + `acquire(ctx)`), invokes `foo.dc_body`, and passes the
-  same snapshot to `__dc_exit(h)` to run `release(ctx)`.
-- Each module registers a static `{name, entry, body, guard, enabled, hooks}`
+- `foo` loads its 1-byte `.bss` flag (`foo.shunt_enabled`) with relaxed ordering
+  and `musttail`-branches directly to adjacent `foo.shunt_body` (disabled fast
+  path) or cold `.text.unlikely` `foo.shunt_guard` (hooked path).
+- `foo.shunt_guard` calls `__shunt_fn_enter(&foo.shunt_hooks)` (acquire fence + snapshot
+  of `foo.shunt_hooks` + `enter(ctx)`), invokes `foo.shunt_body`, and passes the
+  same snapshot to `__shunt_fn_leave(h, token)` to run `leave(ctx, token)`.
+- Each module registers a static `{name, entry, body, guard, enabled, hooks, flags}`
   table via a module constructor. Potentially-throwing C++ functions use
-  `invoke` + cleanup `landingpad` inside `dc_guard` (preserving 0-tear pairing
-  when the body throws, and skipping body/`__dc_exit` when `acquire` throws);
+  `invoke` + cleanup `landingpad` inside `shunt_guard` (preserving 0-tear pairing
+  when the body throws, and skipping body/`__shunt_fn_leave` when `enter` throws);
   `nounwind` functions keep plain calls with zero unwind overhead. Current
   assumptions: fixed-arity, 64-bit pointers, landingpad-based EH (non-MSVC),
   no `byval`/`inalloca`/`preallocated` params, no computed-goto (`blockaddress`)
@@ -48,31 +48,31 @@ definition with at least `DC_MIN_INSTS` IR instructions (default **10**):
 
 ## Discover and toggle functions
 
-Compile targets with `-fpass-plugin=build/plugin/DynamicControlPlugin.so`
-(override the threshold with `DC_MIN_INSTS=N`; for ThinLTO/FullLTO with `lld`,
+Compile targets with `-fpass-plugin=build/plugin/ShuntPlugin.so`
+(override the threshold with `SHUNT_MIN_INSTS=N`; for ThinLTO/FullLTO with `lld`,
 load at link time via `-Wl,--load-pass-plugin=...` to preserve cross-TU
 inlining):
 
 ```cpp
-#include "dynamic_control.h"
+#include "shunt.h"
 
-uintptr_t my_acquire(void *ctx) noexcept { /* e.g., sem->Wait(); return start_ns; */ return 0; }
-void my_release(void *ctx, uintptr_t token) noexcept { /* e.g., sem->Post(); */ }
+uintptr_t my_enter(void *ctx) noexcept { /* e.g., sem->Wait(); return start_ns; */ return 0; }
+void my_leave(void *ctx, uintptr_t token) noexcept { /* e.g., sem->Post(); */ }
 
-if (const DcFunction *fn = dc_find("target")) {
-    dc_enable(fn, DcHooks{my_acquire, my_release, &my_sem});
-    dc_disable(fn);
+if (const ShuntFn *fn = shunt_find("target")) {
+    shunt_enable(fn, ShuntHooks{my_enter, my_leave, &my_sem});
+    shunt_disable(fn);
 }
 ```
 
 ## Benchmarks
 
-![Intel Xeon Broadwell xl170 benchmark: dynamic-control v2 vs LLVM XRay](assets/bench-broadwell.svg)
+![Intel Xeon Broadwell xl170 benchmark: shunt v2 vs LLVM XRay](assets/bench-broadwell.svg)
 
 Bare-metal CloudLab `xl170` (Intel Xeon E5-2640 v4, 32 KiB L1i / 256 KiB L2,
 `clang++ 18`, `-O2`, empty hooks, 7 randomized blocks):
 
-- **Targeted hooking vs. whole-program tracing:** `dynamic-control` runs at
+- **Targeted hooking vs. whole-program tracing:** `shunt` runs at
   **8.3 vs 22.7 ns/call** when 1 function is enabled and stays below XRay up to
   ~1K active functions (and tracks XRay within ~1.5 ns when disabled across all
   8K functions). Above 1K simultaneously enabled functions, XRay's shared
@@ -104,22 +104,22 @@ python3 tests/compiler.py --lto thin
 Or run everything inside Ubuntu 24.04 Docker:
 
 ```sh
-docker build -t dynamic-control .
-docker run --rm -it dynamic-control
+docker build -t shunt .
+docker run --rm -it shunt
 ```
 
 ## Repository layout
 
 ```text
-dynamic-control/
+shunt/
 ├── assets/
 │   ├── architecture.svg           # v2 dispatch & toggle diagram
 │   └── bench-broadwell.svg        # Broadwell x86-64 scaling chart vs LLVM XRay
 ├── plugin/
-│   └── DynamicControlPlugin.cpp   # Out-of-tree LLVM New Pass Manager plugin
+│   └── ShuntPlugin.cpp   # Out-of-tree LLVM New Pass Manager plugin
 ├── runtime/
-│   ├── dynamic_control.h          # Public C/C++ descriptor & toggle API
-│   └── dynamic_control.cc         # Registry, lookup, serialized hook updates
+│   ├── shunt.h          # Public C/C++ descriptor & toggle API
+│   └── shunt.cc         # Registry, lookup, serialized hook updates
 ├── tests/                         # Runtime unit tests + FileCheck / LTO plugin tests
 ├── acc/                           # Standalone adaptive concurrency controller & FIFO semaphore
 ├── examples/

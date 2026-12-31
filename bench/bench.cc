@@ -1,4 +1,4 @@
-#include "dynamic_control.h"
+#include "shunt.h"
 #include <benchmark/benchmark.h>
 #include <cstdint>
 #include <cstdio>
@@ -8,11 +8,11 @@ extern "C" {
 std::uint64_t bench_plain(std::uint64_t) noexcept;
 std::uint64_t bench_controlled(std::uint64_t) noexcept;
 const char *bench_target_compiler() noexcept;
-std::uintptr_t bench_empty_acquire(void *) noexcept;
-void bench_empty_release(void *, std::uintptr_t) noexcept;
+std::uintptr_t bench_empty_enter(void *) noexcept;
+void bench_empty_leave(void *, std::uintptr_t) noexcept;
 }
 
-static const DcHooks kEmptyHooks{bench_empty_acquire, bench_empty_release, nullptr};
+static const ShuntHooks kEmptyHooks{bench_empty_enter, bench_empty_leave, nullptr};
 
 template <auto Target>
 static void BM_Call(benchmark::State &state) {
@@ -27,8 +27,8 @@ int main(int argc, char **argv) {
   const char *mode = nullptr;
   int remaining = 1;
   for (int i = 1; i < argc; ++i) {
-    if (std::strncmp(argv[i], "--dc-mode=", 10) == 0) {
-      mode = argv[i] + 10;
+    if (std::strncmp(argv[i], "--shunt-mode=", 13) == 0) {
+      mode = argv[i] + 13;
     } else {
       argv[remaining++] = argv[i];
     }
@@ -38,23 +38,23 @@ int main(int argc, char **argv) {
   if (!mode || (std::strcmp(mode, "baseline") != 0 &&
                 std::strcmp(mode, "unhooked") != 0 &&
                 std::strcmp(mode, "hooked") != 0)) {
-    std::fprintf(stderr, "Usage: %s --dc-mode=baseline|unhooked|hooked [benchmark options]\n", argv[0]);
+    std::fprintf(stderr, "Usage: %s --shunt-mode=baseline|unhooked|hooked [benchmark options]\n", argv[0]);
     return 1;
   }
-  const DcFunction *function = dc_find("bench_controlled");
-  if (!function || dc_find("bench_plain")) {
+  const ShuntFn *function = shunt_find("bench_controlled");
+  if (!function || shunt_find("bench_plain")) {
     std::fprintf(stderr, "Expected bench_controlled (and not bench_plain) to be registered\n");
     return 1;
   }
   if (std::strcmp(mode, "hooked") == 0)
-    dc_enable(function, kEmptyHooks);
+    shunt_enable(function, kEmptyHooks);
   else
-    dc_disable(function);
+    shunt_disable(function);
 
   auto *loop = std::strcmp(mode, "baseline") == 0 ? &BM_Call<bench_plain>
                                                  : &BM_Call<bench_controlled>;
   benchmark::RegisterBenchmark(mode, loop)->Unit(benchmark::kNanosecond);
-  benchmark::AddCustomContext("dc_mode", mode);
+  benchmark::AddCustomContext("shunt_mode", mode);
   benchmark::AddCustomContext("hook_backend", "empty");
   benchmark::AddCustomContext("target_compiler", bench_target_compiler());
   benchmark::Initialize(&argc, argv);
