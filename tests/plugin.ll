@@ -4,14 +4,29 @@
 
 target datalayout = "e-m:e-p:64:64-i64:64-n8:16:32:64-S128"
 
-; CHECK: @__shunt_functions = internal constant [2 x { ptr, ptr, ptr, ptr, ptr, ptr, i64 }]
+; CHECK: @__shunt_functions = internal constant [3 x { ptr, ptr, ptr, ptr, ptr, ptr, i64 }]
 ; CHECK-SAME: ptr @work, ptr @work.body, ptr @work.guard, ptr @work.enabled, ptr @work.hooks, i64 0
 ; CHECK-SAME: ptr @may_throw, ptr @may_throw.body, ptr @may_throw.guard, ptr @may_throw.enabled, ptr @may_throw.hooks, i64 1
-; CHECK: @work.enabled = internal global i8 0{{(, section "\.bss\.shunt_enabled")?}}, align 1
+; CHECK-SAME: ptr @weak_work, ptr @weak_work.body, ptr @weak_work.guard, ptr @weak_work.enabled, ptr @weak_work.hooks, i64 2
+; CHECK: @work.enabled = internal global i8 0
+; ELF-SAME: , section ".bss.shunt_enabled"
+; MACHO-SAME: , section "__DATA,__shunt_enabled,zerofill"
+; CHECK-SAME: , align 1
 ; CHECK: @work.hooks = internal global ptr null, align 8
-; CHECK: @may_throw.enabled = internal global i8 0{{(, section "\.bss\.shunt_enabled")?}}, align 1
+; CHECK: @may_throw.enabled = internal global i8 0
+; ELF-SAME: , section ".bss.shunt_enabled"
+; MACHO-SAME: , section "__DATA,__shunt_enabled,zerofill"
+; CHECK-SAME: , align 1
 ; CHECK: @may_throw.hooks = internal global ptr null, align 8
-; CHECK: @__shunt_module = internal global { ptr, i64, ptr } { ptr @__shunt_functions, i64 2, ptr null }
+; CHECK: @weak_work.enabled = linkonce_odr hidden global i8 0
+; ELF-SAME: , section ".bss.shunt_enabled", comdat
+; MACHO-SAME: , section "__DATA,__shunt_enabled,zerofill"
+; CHECK-SAME: , align 1
+; CHECK: @weak_work.hooks = linkonce_odr hidden global ptr null
+; ELF-SAME: , comdat
+; MACHO-NOT: comdat
+; CHECK-SAME: , align 8
+; CHECK: @__shunt_module = internal global { ptr, i64, ptr } { ptr @__shunt_functions, i64 3, ptr null }
 ; CHECK: @llvm.global_ctors = appending global
 
 declare i64 @ext_may_throw(i64)
@@ -119,8 +134,33 @@ define i64 @may_throw(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
 
 ; CHECK-LABEL: define internal i64 @may_throw.body(
 ; CHECK: ret i64
+
+define linkonce_odr i64 @weak_work(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
+                                   i64 %f, i64 %g, i64 %h, i64 %i, i64 %j) nounwind {
+; CHECK-LABEL: define linkonce_odr i64 @weak_work(
+; CHECK: %enabled = load atomic i8, ptr @weak_work.enabled monotonic, align 1
+; CHECK: musttail call i64 @weak_work.body(
+; CHECK: musttail call i64 @weak_work.guard(
+  %s1 = add i64 %a, %b
+  %s2 = add i64 %s1, %c
+  %s3 = add i64 %s2, %d
+  %s4 = add i64 %s3, %e
+  %s5 = add i64 %s4, %f
+  %s6 = add i64 %s5, %g
+  %s7 = add i64 %s6, %h
+  %s8 = add i64 %s7, %i
+  %s9 = add i64 %s8, %j
+  ret i64 %s9
+}
+
+; CHECK-LABEL: define linkonce_odr hidden i64 @weak_work.body(
+; ELF-SAME: comdat
+; MACHO-NOT: comdat
+; CHECK: ret i64
 ; CHECK-LABEL: define internal i64 @work.guard(
 ; CHECK-SAME: #[[WATTR]]
+; ELF-SAME: section ".text.unlikely"
+; MACHO-SAME: section "__TEXT,__shunt_guard,regular,pure_instructions" {
 ; CHECK: %token_slot = alloca i64, align 8
 ; CHECK-NEXT: %hooks = call ptr @__shunt_fn_enter(ptr @work.hooks, ptr %token_slot)
 ; CHECK-NEXT: [[BODY:%.*]] = call i64 @work.body(
@@ -128,6 +168,8 @@ define i64 @may_throw(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
 ; CHECK-NEXT: call void @__shunt_fn_leave(ptr %hooks, i64 %token)
 ; CHECK-NEXT: ret i64 [[BODY]]
 ; CHECK-LABEL: define internal i64 @may_throw.guard(
+; ELF-SAME: section ".text.unlikely"
+; MACHO-SAME: section "__TEXT,__shunt_guard,regular,pure_instructions"
 ; CHECK-SAME: personality ptr @__gxx_personality_v0
 ; CHECK: %token_slot = alloca i64, align 8
 ; CHECK-NEXT: %hooks = call ptr @__shunt_fn_enter(ptr @may_throw.hooks, ptr %token_slot)
@@ -143,6 +185,11 @@ define i64 @may_throw(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e,
 ; CHECK-NEXT: [[LP_TOK:%.*]] = load i64, ptr %token_slot, align 8
 ; CHECK-NEXT: call void @__shunt_fn_leave(ptr %hooks, i64 [[LP_TOK]])
 ; CHECK-NEXT: resume { ptr, i32 } [[LP]]
+; CHECK-LABEL: define linkonce_odr hidden i64 @weak_work.guard(
+; ELF-SAME: section ".text.unlikely" comdat
+; MACHO-SAME: section "__TEXT,__shunt_guard,regular,pure_instructions" {
+; CHECK: %token_slot = alloca i64, align 8
+; CHECK-NEXT: %hooks = call ptr @__shunt_fn_enter(ptr @weak_work.hooks, ptr %token_slot)
 ; CHECK-LABEL: define internal void @__shunt_init(
 ; CHECK: call void @__shunt_register_module(ptr @__shunt_module)
 ; CHECK: attributes #[[WATTR]] = { {{.*}}uwtable{{.*}}"frame-pointer"="all"{{.*}} }

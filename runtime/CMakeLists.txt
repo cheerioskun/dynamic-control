@@ -1,5 +1,6 @@
 find_package(Threads REQUIRED)
-add_library(shunt STATIC shunt.cc)
+add_library(shunt STATIC shunt.c)
 target_include_directories(shunt PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_features(shunt PUBLIC cxx_std_17)
+target_compile_features(shunt PRIVATE c_std_11)
+target_compile_options(shunt PRIVATE -fexceptions)
 target_link_libraries(shunt PUBLIC Threads::Threads)

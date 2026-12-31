@@ -171,7 +171,7 @@ int main(int argc, char **argv) {
   check(shunt_attach(recursion, &lifo_hooks), "attach recursive");
   check(shunt_enable(recursion), "enable recursive");
   check(recursive(5) == 120 && lifo.ok && lifo.depth == 0 &&
-            lifo.verified >= 1 && lifo.max_depth == lifo.verified,
+            lifo.verified == 5 && lifo.max_depth == 5,
         "recursive result and LIFO per-invocation tokens");
   shunt_disable(recursion);
   check(shunt_detach(recursion), "detach recursive");

@@ -261,5 +261,66 @@ int main() {
               static_cast<long long>(disable_us),
               static_cast<long long>(detach_us));
 
-  std::puts("runtime: lookup, discovery, attach/detach, tokens, concurrent toggle, bulk passed");
+  // Weak-vs-strong resolution and zero-alloc weak dedup:
+  // Even when a weak module is registered AFTER the strong module (so it sits
+  // earlier in the linked list), find/find_by_addr/for_each must pick strong.
+  uint8_t weak_en_override = 0, strong_en_override = 0;
+  uint8_t weak_en_dup1 = 0, weak_en_dup2 = 0;
+  const ShuntHooks *weak_h_override = nullptr, *strong_h_override = nullptr;
+  const ShuntHooks *weak_h_dup1 = nullptr, *weak_h_dup2 = nullptr;
+  auto strong_entry = reinterpret_cast<ShuntEntry>(&count_acquire);
+  auto weak_only_entry = reinterpret_cast<ShuntEntry>(&count_release);
+  auto strong_body = reinterpret_cast<ShuntEntry>(&expect_zero_release);
+  auto weak_body = reinterpret_cast<ShuntEntry>(&check);
+
+  const ShuntFn strong_fns[] = {
+      {"overridden", strong_entry, strong_body, strong_body,
+       &strong_en_override, &strong_h_override, 0},
+  };
+  const ShuntFn weak_fns_a[] = {
+      {"overridden", strong_entry, weak_body, weak_body,
+       &weak_en_override, &weak_h_override, SHUNT_FN_WEAK},
+      {"weak_only", weak_only_entry, weak_body, weak_body,
+       &weak_en_dup1, &weak_h_dup1, SHUNT_FN_WEAK},
+  };
+  const ShuntFn weak_fns_b[] = {
+      {"weak_only", weak_only_entry, weak_body, weak_body,
+       &weak_en_dup2, &weak_h_dup2, SHUNT_FN_WEAK},
+  };
+  ShuntModule strong_mod{strong_fns, 1, nullptr};
+  ShuntModule weak_mod_a{weak_fns_a, 2, nullptr};
+  ShuntModule weak_mod_b{weak_fns_b, 1, nullptr};
+  __shunt_register_module(&strong_mod);
+  __shunt_register_module(&weak_mod_a);
+  __shunt_register_module(&weak_mod_b);
+
+  check(shunt_find("overridden") == &strong_fns[0]);
+  check(shunt_find_by_addr(reinterpret_cast<const void *>(strong_entry)) ==
+        &strong_fns[0]);
+  check(shunt_find_by_addr(reinterpret_cast<const void *>(weak_body)) ==
+        &weak_fns_a[0] ||
+        shunt_find_by_addr(reinterpret_cast<const void *>(weak_body)) ==
+        &weak_fns_b[0]);
+
+  struct WeakVisitState {
+    unsigned overridden_count = 0;
+    unsigned weak_only_count = 0;
+    const ShuntFn *overridden_fn = nullptr;
+  } wvs;
+  shunt_for_each(
+      [](const ShuntFn *f, void *ctx) noexcept {
+        auto *s = static_cast<WeakVisitState *>(ctx);
+        if (f->entry == reinterpret_cast<ShuntEntry>(&count_acquire)) {
+          ++s->overridden_count;
+          s->overridden_fn = f;
+        } else if (f->entry == reinterpret_cast<ShuntEntry>(&count_release)) {
+          ++s->weak_only_count;
+        }
+        return true;
+      },
+      &wvs);
+  check(wvs.overridden_count == 1 && wvs.overridden_fn == &strong_fns[0]);
+  check(wvs.weak_only_count == 1);
+
+  std::puts("runtime: lookup, discovery, attach/detach, tokens, concurrent toggle, bulk, weak passed");
 }
