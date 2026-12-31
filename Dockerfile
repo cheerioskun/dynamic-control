@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     llvm-dev ninja-build python3 zlib1g-dev libzstd-dev \
     && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /opt/dynamic-control
+WORKDIR /opt/shunt
 COPY . .
 
 RUN make test test-plugin
